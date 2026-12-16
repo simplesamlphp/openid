@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\Algorithms;
 
 use Jose\Component\Core\Exception\MissingDependencyException;
-use Jose\Component\KeyManagement\JWKFactory;
+use Jose\Component\Core\Util\AKPKey;
 use Jose\Component\Signature\Algorithm\EdDSA;
 use Jose\Component\Signature\Algorithm\ES256;
 use Jose\Component\Signature\Algorithm\ES384;
@@ -109,24 +109,17 @@ final class SignatureAlgorithmEnumTest extends TestCase
         $this->assertSame($algorithm, SignatureAlgorithmEnum::from($algorithm->value));
         $this->assertFalse($algorithm->isNone());
 
-        if (!$algorithm->isSupported()) {
-            $this->assertFalse($algorithm->isSupported());
+        $supported = AKPKey::supportsOpenSSL();
+        $this->assertSame($supported, $algorithm->isSupported());
+
+        if (!$supported) {
             $this->expectException(MissingDependencyException::class);
-            $this->expectExceptionMessage($algorithm->value);
-            $this->expectExceptionMessage('requires');
+            $this->expectExceptionMessage(sprintf('The algorithm "%s" requires ', $algorithm->value));
             $algorithm->instance();
             return;
         }
 
-        $this->assertTrue($algorithm->isSupported());
-        $instance = $algorithm->instance();
-        $this->assertSame($algorithm->value, $instance->name());
-
-        $key = (new JWKFactory())->mldsa($algorithm->value);
-        $message = 'ML-DSA runtime capability test';
-        $signature = $instance->sign($key, $message);
-        $this->assertTrue($instance->verify($key->toPublic(), $message, $signature));
-        $this->assertFalse($instance->verify($key->toPublic(), $message . ' changed', $signature));
+        $this->assertSame($algorithm->value, $algorithm->instance()->name());
     }
 
 

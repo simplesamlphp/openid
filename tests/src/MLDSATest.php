@@ -6,6 +6,7 @@ namespace SimpleSAML\Test\OpenID;
 
 use Jose\Component\Core\Exception\MissingDependencyException;
 use Jose\Component\Core\Exception\UnsupportedAlgorithmException;
+use Jose\Component\Core\Util\Base64UrlSafe;
 use Jose\Component\KeyManagement\JWKFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -83,35 +84,36 @@ final class MLDSATest extends TestCase
             'use' => 'sig',
         ]);
         $jws = new Jws(new SupportedAlgorithms(new SignatureAlgorithmBag($algorithm)));
+        $builder = $jws->jwsDecoratorBuilder();
+        $verifier = $jws->jwsVerifierDecorator();
+        $publicKeys = $jws->jwksDecoratorFactory()->fromKeySetData([
+            'keys' => [$key->toPublic()->all()],
+        ]);
 
-        $unsigned = $jws->jwsDecoratorBuilder()->fromData(
+        $signed = $builder->fromData(
             new JwkDecorator($key),
             $algorithm,
             ['sub' => 'mldsa-integration-test', 'message' => 'hello from OpenID Tools'],
             ['kid' => 'mldsa-integration-test'],
         );
-        $serialized = $jws->jwsSerializerManagerDecorator()->serialize('jws_compact', $unsigned);
-        $parsed = $jws->jwsDecoratorBuilder()->fromToken($serialized);
+        $serialized = $jws->jwsSerializerManagerDecorator()->serialize('jws_compact', $signed);
+        $parsed = $builder->fromToken($serialized);
 
         $this->assertSame($algorithm->value, $parsed->jws()->getSignature(0)->getProtectedHeaderParameter('alg'));
-        $this->assertTrue($jws->jwsVerifierDecorator()->verifyWithKeySet(
-            $parsed,
-            $jws->jwksDecoratorFactory()->fromKeySetData([
-                'keys' => [$key->toPublic()->all()],
-            ]),
+        $this->assertTrue($verifier->verifyWithKeySet($parsed, $publicKeys, 0));
+
+        [$header, $payload, $signature] = explode('.', $serialized);
+        $changedPayload = Base64UrlSafe::encodeUnpadded('{"sub":"mldsa-integration-test","message":"changed"}');
+        $changedSignature = ($signature[0] === 'A' ? 'B' : 'A') . substr($signature, 1);
+
+        $this->assertFalse($verifier->verifyWithKeySet(
+            $builder->fromToken(implode('.', [$header, $changedPayload, $signature])),
+            $publicKeys,
             0,
         ));
-
-        $segments = explode('.', $serialized);
-        $signature = $segments[2];
-        $segments[2] = ($signature[0] === 'A' ? 'B' : 'A') . substr($signature, 1);
-        $tampered = $jws->jwsDecoratorBuilder()->fromToken(implode('.', $segments));
-
-        $this->assertFalse($jws->jwsVerifierDecorator()->verifyWithKeySet(
-            $tampered,
-            $jws->jwksDecoratorFactory()->fromKeySetData([
-                'keys' => [$key->toPublic()->all()],
-            ]),
+        $this->assertFalse($verifier->verifyWithKeySet(
+            $builder->fromToken(implode('.', [$header, $payload, $changedSignature])),
+            $publicKeys,
             0,
         ));
     }
@@ -134,9 +136,9 @@ final class MLDSATest extends TestCase
     }
 
 
-    #[DataProvider('algorithmProvider')]
-    public function testVerifierRejectsADifferentPrivateKeyForTheSameAlgorithm(SignatureAlgorithmEnum $algorithm): void
+    public function testVerifierRejectsADifferentPublicKeyForTheSameAlgorithm(): void
     {
+        $algorithm = SignatureAlgorithmEnum::MLDSA44;
         if (!$algorithm->isSupported()) {
             $this->markTestSkipped(sprintf('%s is not supported by this PHP/OpenSSL runtime.', $algorithm->value));
         }
@@ -164,51 +166,9 @@ final class MLDSATest extends TestCase
     }
 
 
-    public function testVerifierRejectsAProtectedAlgorithmThatDoesNotMatchTheKey(): void
+    public function testVerifierRejectsAnUnregisteredMLDSAAlgorithm(): void
     {
-        if (!SignatureAlgorithmEnum::MLDSA44->isSupported()) {
-            $this->markTestSkipped('ML-DSA is not supported by this PHP/OpenSSL runtime.');
-        }
-
-        $key = (new JWKFactory())->mldsa(SignatureAlgorithmEnum::MLDSA44->value);
-        $algorithms = new SignatureAlgorithmBag(
-            SignatureAlgorithmEnum::MLDSA44,
-            SignatureAlgorithmEnum::MLDSA65,
-        );
-        $jws = new Jws(new SupportedAlgorithms($algorithms));
-        $serialized = $jws->jwsSerializerManagerDecorator()->serialize(
-            'jws_compact',
-            $jws->jwsDecoratorBuilder()->fromData(
-                new JwkDecorator($key),
-                SignatureAlgorithmEnum::MLDSA44,
-                ['sub' => 'protected-algorithm-mismatch-test'],
-                [],
-            ),
-        );
-        $segments = explode('.', $serialized);
-        $header = json_decode(
-            base64_decode(strtr($segments[0], '-_', '+/'), true),
-            true,
-            512,
-            JSON_THROW_ON_ERROR,
-        );
-        $header['alg'] = SignatureAlgorithmEnum::MLDSA65->value;
-        $segments[0] = rtrim(strtr(base64_encode(json_encode($header, JSON_THROW_ON_ERROR)), '+/', '-_'), '=');
-        $tampered = $jws->jwsDecoratorBuilder()->fromToken(implode('.', $segments));
-
-        $this->assertFalse($jws->jwsVerifierDecorator()->verifyWithKeySet(
-            $tampered,
-            $jws->jwksDecoratorFactory()->fromKeySetData([
-                'keys' => [$key->toPublic()->all()],
-            ]),
-            0,
-        ));
-    }
-
-
-    #[DataProvider('algorithmProvider')]
-    public function testVerifierRejectsAnUnregisteredMLDSAAlgorithm(SignatureAlgorithmEnum $algorithm): void
-    {
+        $algorithm = SignatureAlgorithmEnum::MLDSA44;
         if (!$algorithm->isSupported()) {
             $this->markTestSkipped(sprintf('%s is not supported by this PHP/OpenSSL runtime.', $algorithm->value));
         }

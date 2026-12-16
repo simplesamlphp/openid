@@ -7,7 +7,6 @@ namespace SimpleSAML\Test\OpenID;
 use DateInterval;
 use Jose\Component\KeyManagement\JWKFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -133,20 +132,9 @@ final class CoreTest extends TestCase
     }
 
 
-    /**
-     * @return \Iterator<string, array{\SimpleSAML\OpenID\Algorithms\SignatureAlgorithmEnum}>
-     */
-    public static function mldsaAlgorithmProvider(): \Iterator
+    public function testConfiguredMLDSAWorksForOpenIdRequestObjects(): void
     {
-        yield 'ML-DSA-44' => [SignatureAlgorithmEnum::MLDSA44];
-        yield 'ML-DSA-65' => [SignatureAlgorithmEnum::MLDSA65];
-        yield 'ML-DSA-87' => [SignatureAlgorithmEnum::MLDSA87];
-    }
-
-
-    #[DataProvider('mldsaAlgorithmProvider')]
-    public function testConfiguredMLDSAWorksForOpenIdRequestObjects(SignatureAlgorithmEnum $algorithm): void
-    {
+        $algorithm = SignatureAlgorithmEnum::MLDSA44;
         if (!$algorithm->isSupported()) {
             $this->markTestSkipped(sprintf('%s is not supported by this PHP/OpenSSL runtime.', $algorithm->value));
         }

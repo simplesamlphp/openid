@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\Did;
 
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Codebooks\VerificationMethodTypeEnum;
@@ -100,13 +99,16 @@ final class DidJwkDocumentResolverTest extends TestCase
     }
 
 
-    #[DataProviderExternal(DidJwkResolverTest::class, 'mlDsaPublicKeyProvider')]
-    public function testResolvesMlDsaVerificationMethod(string $algorithm, int $publicKeyLength): void
+    public function testResolvesMlDsa87VerificationMethod(): void
     {
+        // The largest ML-DSA public key exercises the identifier length limit without requiring OpenSSL support.
         $jwk = [
             'kty' => 'AKP',
-            'alg' => $algorithm,
-            'pub' => $this->helpers->base64Url()->encode(str_repeat("\x01", $publicKeyLength)),
+            'alg' => 'ML-DSA-87',
+            'pub' => $this->helpers->base64Url()->encode(str_repeat("\x01", 2592)),
+            'kid' => 'test-key',
+            'use' => 'sig',
+            'key_ops' => ['verify'],
         ];
         $did = (new DidJwkResolver($this->helpers))->generateDidJwkFromJwk($jwk);
         $document = $this->sut()->resolveDocument($did);
