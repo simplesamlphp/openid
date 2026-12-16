@@ -201,6 +201,11 @@ class TrustChain implements JsonSerializable
 
 
     /**
+     * The Trust Anchor must be the issuer of the Subordinate Statement added last, and must have signed it with a
+     * key from its Entity Configuration, the one place in the chain its keys are stated. addSubordinate() holds every
+     * other Superior to the same, with the keys its own Superior states for it. Without this, the statement on which
+     * the verification of every statement below it rests would itself be taken unverified.
+     *
      * @throws \SimpleSAML\OpenID\Exceptions\TrustChainException
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      *
@@ -212,6 +217,7 @@ class TrustChain implements JsonSerializable
         $this->validateIsNotEmpty();
         $this->validateAtLeastNumberOfEntities(2);
         $this->validateConfigurationStatement($entityStatement);
+        $this->validatePreviousStatementIssuedBy($entityStatement, 'Trust Anchor configuration');
 
         $this->entities[] = $entityStatement;
         $this->updateExpirationTime($entityStatement);
@@ -362,6 +368,20 @@ class TrustChain implements JsonSerializable
             throw new EntityStatementException('Subordinate statement issuer is not expected to match subject.');
         }
 
+        $this->validatePreviousStatementIssuedBy($entityStatement, 'Subordinate statement');
+    }
+
+
+    /**
+     * The statement added last must be issued by the subject of the statement being added, and verify with the keys
+     * the latter carries for its subject.
+     *
+     * @param non-empty-string $description What the statement being added is, for the error message.
+     * @throws \SimpleSAML\OpenID\Exceptions\EntityStatementException
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     */
+    protected function validatePreviousStatementIssuedBy(EntityStatement $entityStatement, string $description): void
+    {
         // Check if the subject is the issuer of the last statement in the chain.
         $previousStatement = end($this->entities);
 
@@ -372,11 +392,11 @@ class TrustChain implements JsonSerializable
         reset($this->entities);
         if ($entityStatement->getSubject() !== $previousStatement->getIssuer()) {
             throw new EntityStatementException(
-                'Subordinate statement subject does not match issuer in previous statement.',
+                sprintf('%s subject does not match issuer in previous statement.', $description),
             );
         }
 
-        // Verify previous statement using the keys in subordinate statement.
+        // Verify previous statement using the keys in the statement being added.
         $previousStatement->verifyWithKeySet($entityStatement->getJwks()->getValue());
     }
 

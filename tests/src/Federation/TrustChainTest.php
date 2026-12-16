@@ -10,12 +10,14 @@ use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Codebooks\EntityTypesEnum;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\EntityStatementException;
+use SimpleSAML\OpenID\Exceptions\JwsException;
 use SimpleSAML\OpenID\Exceptions\TrustChainException;
 use SimpleSAML\OpenID\Federation\EntityStatement;
 use SimpleSAML\OpenID\Federation\MetadataPolicyApplicator;
 use SimpleSAML\OpenID\Federation\MetadataPolicyResolver;
 use SimpleSAML\OpenID\Federation\TrustChain;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\ValueAbstracts\JwksClaim;
 
 #[CoversClass(TrustChain::class)]
 final class TrustChainTest extends TestCase
@@ -82,6 +84,20 @@ final class TrustChainTest extends TestCase
             $metadataPolicyApplicator,
             $helpers,
         );
+    }
+
+
+    /**
+     * A key set of two keys, as during a key rollover, so that passing on only part of a set is told apart.
+     *
+     * @return array{keys: list<array<string, string>>}
+     */
+    protected function twoKeyJwks(string $kidPrefix): array
+    {
+        return ['keys' => [
+            ['kty' => 'EC', 'kid' => $kidPrefix . '-current', 'crv' => 'P-256'],
+            ['kty' => 'EC', 'kid' => $kidPrefix . '-next', 'crv' => 'P-256'],
+        ]];
     }
 
 
@@ -164,6 +180,180 @@ final class TrustChainTest extends TestCase
         $sut = $this->sut();
         $sut->addLeaf($this->leafMock);
         $sut->addSubordinate($this->subordinateMock);
+    }
+
+
+    public function testVerifiesStatementBelowTrustAnchorWithTrustAnchorKeys(): void
+    {
+        $trustAnchorId = 'https://trust-anchor.example.org';
+        $trustAnchorJwks = $this->twoKeyJwks('trust-anchor');
+        $subordinateJwks = $this->twoKeyJwks('leaf');
+
+        $trustAnchorJwksClaim = $this->createStub(JwksClaim::class);
+        $trustAnchorJwksClaim->method('getValue')->willReturn($trustAnchorJwks);
+        $subordinateJwksClaim = $this->createStub(JwksClaim::class);
+        $subordinateJwksClaim->method('getValue')->willReturn($subordinateJwks);
+
+        $this->subordinateMock->method('getIssuer')->willReturn($trustAnchorId);
+        $this->subordinateMock->method('getJwks')->willReturn($subordinateJwksClaim);
+        $this->trustAnchorMock->method('getIssuer')->willReturn($trustAnchorId);
+        $this->trustAnchorMock->method('getSubject')->willReturn($trustAnchorId);
+        $this->trustAnchorMock->method('getJwks')->willReturn($trustAnchorJwksClaim);
+
+        // The statement below the Trust Anchor is verified with the Trust Anchor's keys, not with the keys it
+        // carries itself, which are those of its subject.
+        $this->subordinateMock->expects($this->once())->method('verifyWithKeySet')->with($trustAnchorJwks);
+
+        $sut = $this->sut();
+        $sut->addLeaf($this->leafMock);
+        $sut->addSubordinate($this->subordinateMock);
+        $sut->addTrustAnchor($this->trustAnchorMock);
+
+        $this->assertSame($this->trustAnchorMock, $sut->getResolvedTrustAnchor());
+    }
+
+
+    public function testVerifiesStatementDirectlyBelowTrustAnchorInLongerChain(): void
+    {
+        $intermediateId = 'https://intermediate.example.org';
+        $trustAnchorId = 'https://trust-anchor.example.org';
+        $leafOwnJwks = $this->twoKeyJwks('leaf-own');
+        $leafJwks = $this->twoKeyJwks('leaf');
+        $intermediateJwks = $this->twoKeyJwks('intermediate');
+        $trustAnchorJwks = $this->twoKeyJwks('trust-anchor');
+
+        $leafOwnJwksClaim = $this->createStub(JwksClaim::class);
+        $leafOwnJwksClaim->method('getValue')->willReturn($leafOwnJwks);
+        $this->leafMock->method('getJwks')->willReturn($leafOwnJwksClaim);
+
+        // The intermediate's statement about the leaf, carrying the leaf's keys.
+        $leafJwksClaim = $this->createStub(JwksClaim::class);
+        $leafJwksClaim->method('getValue')->willReturn($leafJwks);
+        $this->subordinateMock->method('getIssuer')->willReturn($intermediateId);
+        $this->subordinateMock->method('getJwks')->willReturn($leafJwksClaim);
+
+        // The Trust Anchor's statement about the intermediate, carrying the intermediate's keys.
+        $intermediateJwksClaim = $this->createStub(JwksClaim::class);
+        $intermediateJwksClaim->method('getValue')->willReturn($intermediateJwks);
+        $trustAnchorStatementMock = $this->createMock(EntityStatement::class);
+        $trustAnchorStatementMock->method('isConfiguration')->willReturn(false);
+        $trustAnchorStatementMock->method('getExpirationTime')->willReturn($this->expirationTime);
+        $trustAnchorStatementMock->method('getSubject')->willReturn($intermediateId);
+        $trustAnchorStatementMock->method('getIssuer')->willReturn($trustAnchorId);
+        $trustAnchorStatementMock->method('getJwks')->willReturn($intermediateJwksClaim);
+
+        $trustAnchorJwksClaim = $this->createStub(JwksClaim::class);
+        $trustAnchorJwksClaim->method('getValue')->willReturn($trustAnchorJwks);
+        $this->trustAnchorMock->method('getIssuer')->willReturn($trustAnchorId);
+        $this->trustAnchorMock->method('getSubject')->willReturn($trustAnchorId);
+        $this->trustAnchorMock->method('getJwks')->willReturn($trustAnchorJwksClaim);
+
+        // Each statement is verified with the keys stated by the one above it: the Trust Anchor's keys verify the
+        // statement directly below the Trust Anchor, not the immediate superior's statement about the leaf.
+        $this->subordinateMock->expects($this->once())->method('verifyWithKeySet')->with($intermediateJwks);
+        $trustAnchorStatementMock->expects($this->once())->method('verifyWithKeySet')->with($trustAnchorJwks);
+
+        // The leaf is verified twice: with its own keys, then with the keys its immediate superior states for it.
+        $leafKeySets = [];
+        $this->leafMock->expects($this->exactly(2))->method('verifyWithKeySet')
+            ->willReturnCallback(static function (?array $jwks = null) use (&$leafKeySets): void {
+                $leafKeySets[] = $jwks;
+            });
+
+        $sut = $this->sut();
+        $sut->addLeaf($this->leafMock);
+        $sut->addSubordinate($this->subordinateMock);
+        $sut->addSubordinate($trustAnchorStatementMock);
+        $sut->addTrustAnchor($this->trustAnchorMock);
+
+        $this->assertCount(2, $leafKeySets);
+        $this->assertContains($leafKeySets[0], [null, $leafOwnJwks]);
+        $this->assertSame($leafJwks, $leafKeySets[1]);
+        $this->assertSame(4, $sut->getResolvedLength());
+        $this->assertSame($this->trustAnchorMock, $sut->getResolvedTrustAnchor());
+    }
+
+
+    public function testThrowsForTrustAnchorConfigurationNotVerifiedWithItsOwnKeys(): void
+    {
+        $trustAnchorJwks = $this->twoKeyJwks('trust-anchor');
+        $trustAnchorJwksClaim = $this->createStub(JwksClaim::class);
+        $trustAnchorJwksClaim->method('getValue')->willReturn($trustAnchorJwks);
+        $this->trustAnchorMock->method('getJwks')->willReturn($trustAnchorJwksClaim);
+
+        // Verified with its own keys, whether they are left to the default (null) or passed explicitly.
+        $this->trustAnchorMock->expects($this->once())->method('verifyWithKeySet')
+            ->with($this->logicalOr($this->isNull(), $this->identicalTo($trustAnchorJwks)))
+            ->willThrowException(new JwsException('Could not verify JWS signature.'));
+        $this->subordinateMock->expects($this->never())->method('verifyWithKeySet');
+
+        $sut = $this->sut();
+        $sut->addLeaf($this->leafMock);
+        $sut->addSubordinate($this->subordinateMock);
+
+        try {
+            $sut->addTrustAnchor($this->trustAnchorMock);
+            $this->fail('A Trust Anchor configuration which does not verify with its own keys was accepted.');
+        } catch (JwsException $jwsException) {
+            $this->assertSame('Could not verify JWS signature.', $jwsException->getMessage());
+        }
+
+        $this->assertSame([$this->leafMock, $this->subordinateMock], $sut->getEntities());
+        $this->expectException(TrustChainException::class);
+        $this->expectExceptionMessage('resolved');
+        $sut->getResolvedTrustAnchor();
+    }
+
+
+    public function testThrowsForTrustAnchorNotIssuerOfStatementBelowIt(): void
+    {
+        $this->subordinateMock->method('getIssuer')->willReturn('https://other.example.org');
+        $this->trustAnchorMock->method('getIssuer')->willReturn('https://trust-anchor.example.org');
+        $this->trustAnchorMock->method('getSubject')->willReturn('https://trust-anchor.example.org');
+        $this->subordinateMock->expects($this->never())->method('verifyWithKeySet');
+
+        $sut = $this->sut();
+        $sut->addLeaf($this->leafMock);
+        $sut->addSubordinate($this->subordinateMock);
+
+        try {
+            $sut->addTrustAnchor($this->trustAnchorMock);
+            $this->fail('A Trust Anchor which did not issue the statement below it was accepted.');
+        } catch (EntityStatementException $entityStatementException) {
+            $this->assertStringContainsString('Trust Anchor', $entityStatementException->getMessage());
+        }
+
+        $this->assertSame([$this->leafMock, $this->subordinateMock], $sut->getEntities());
+        $this->expectException(TrustChainException::class);
+        $this->expectExceptionMessage('resolved');
+        $sut->getResolvedTrustAnchor();
+    }
+
+
+    public function testThrowsForStatementBelowTrustAnchorNotSignedByTrustAnchor(): void
+    {
+        $trustAnchorId = 'https://trust-anchor.example.org';
+        $this->subordinateMock->method('getIssuer')->willReturn($trustAnchorId);
+        $this->trustAnchorMock->method('getIssuer')->willReturn($trustAnchorId);
+        $this->trustAnchorMock->method('getSubject')->willReturn($trustAnchorId);
+        $this->subordinateMock->expects($this->once())->method('verifyWithKeySet')
+            ->willThrowException(new JwsException('Could not verify JWS signature.'));
+
+        $sut = $this->sut();
+        $sut->addLeaf($this->leafMock);
+        $sut->addSubordinate($this->subordinateMock);
+
+        try {
+            $sut->addTrustAnchor($this->trustAnchorMock);
+            $this->fail('A statement below the Trust Anchor which does not verify with its keys was accepted.');
+        } catch (JwsException $jwsException) {
+            $this->assertSame('Could not verify JWS signature.', $jwsException->getMessage());
+        }
+
+        $this->assertSame([$this->leafMock, $this->subordinateMock], $sut->getEntities());
+        $this->expectException(TrustChainException::class);
+        $this->expectExceptionMessage('resolved');
+        $sut->getResolvedTrustAnchor();
     }
 
 
