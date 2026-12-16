@@ -19,13 +19,14 @@ class DidJwkResolver
     /**
      * Longest encoded JWK this will decode.
      *
-     * Nothing legitimate comes close: the largest public JWK any supported key type produces is an
-     * RSA-4096 one, which is a few hundred base64url characters. The bound exists because the value
+     * This is a local resource limit, not a did:jwk specification requirement. A minimal ML-DSA-87
+     * public JWK encodes to 4662 characters; the bound leaves room for optional JWK members.
+     * The bound exists because the value
      * arrives in a proof key identifier chosen by whoever is being authenticated, and without it a
      * base64url decode and a JSON decode are both run over a string as long as the request allowed.
      * The did:key path is bounded the same way, by MultibaseKeyDecoder::MAX_BASE58_LENGTH.
      */
-    public const MAX_ENCODED_JWK_LENGTH = 4096;
+    public const MAX_ENCODED_JWK_LENGTH = 6144;
 
 
     public function __construct(

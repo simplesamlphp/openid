@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SimpleSAML\OpenID\Did;
 
+use SimpleSAML\OpenID\Algorithms\SignatureAlgorithmEnum;
 use SimpleSAML\OpenID\Exceptions\DidException;
 
 /**
@@ -41,6 +42,7 @@ class PublicJwkValidator
         'EC' => ['crv', 'x', 'y'],
         'OKP' => ['crv', 'x'],
         'RSA' => ['n', 'e'],
+        'AKP' => ['alg', 'pub'],
     ];
 
     /**
@@ -82,6 +84,7 @@ class PublicJwkValidator
     protected const KEY_MATERIAL_MEMBERS = [
         'e',
         'n',
+        'pub',
         'x',
         'y',
     ];
@@ -131,6 +134,9 @@ class PublicJwkValidator
         'ES384' => [['EC'], ['P-384']],
         'ES512' => [['EC'], ['P-521']],
         'EdDSA' => [['OKP'], ['Ed25519', 'Ed448']],
+        'ML-DSA-44' => [['AKP'], null],
+        'ML-DSA-65' => [['AKP'], null],
+        'ML-DSA-87' => [['AKP'], null],
         'PS256' => [['RSA'], null],
         'PS384' => [['RSA'], null],
         'PS512' => [['RSA'], null],
@@ -205,6 +211,10 @@ class PublicJwkValidator
         $curve = is_string($curve) ? $curve : null;
 
         $coordinateLength = $curve === null ? null : (self::COORDINATE_LENGTHS_BY_CURVE[$curve] ?? null);
+        $algorithm = $jwk['alg'] ?? null;
+        $publicKeyLength = is_string($algorithm)
+        ? (SignatureAlgorithmEnum::MLDSA_PUBLIC_KEY_LENGTHS[$algorithm] ?? null)
+        : null;
 
         foreach (self::KEY_MATERIAL_MEMBERS as $member) {
             if (!array_key_exists($member, $jwk)) {
@@ -213,18 +223,23 @@ class PublicJwkValidator
 
             $decoded = $this->decodeBase64Url($this->requireStringMember($jwk, $member), $member);
 
-            // Only the coordinates have a length their curve fixes; RSA moduli and exponents vary.
-            if ($coordinateLength === null || !in_array($member, ['x', 'y'], true)) {
+            // Coordinates and ML-DSA public keys have fixed lengths; RSA values do not.
+            if ($member !== 'pub' && !in_array($member, ['x', 'y'], true)) {
                 continue;
             }
 
-            if (strlen($decoded) !== $coordinateLength) {
+            $expectedLength = $member === 'pub' ? $publicKeyLength : $coordinateLength;
+
+            if ($expectedLength !== null && strlen($decoded) !== $expectedLength) {
+                $context = $member === 'pub' && is_string($algorithm)
+                ? 'algorithm ' . $algorithm
+                : 'curve ' . $curve;
                 throw new DidException(
                     sprintf(
-                        'JWK member "%s" must decode to %d bytes for curve %s, but it decoded to %d.',
+                        'JWK member "%s" must decode to %d bytes for %s, but it decoded to %d.',
                         $member,
-                        $coordinateLength,
-                        $curve,
+                        $expectedLength,
+                        $context,
                         strlen($decoded),
                     ),
                 );

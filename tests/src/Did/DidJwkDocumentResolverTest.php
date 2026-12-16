@@ -99,6 +99,28 @@ final class DidJwkDocumentResolverTest extends TestCase
     }
 
 
+    public function testResolvesMlDsa87VerificationMethod(): void
+    {
+        // The largest ML-DSA public key exercises the identifier length limit without requiring OpenSSL support.
+        $jwk = [
+            'kty' => 'AKP',
+            'alg' => 'ML-DSA-87',
+            'pub' => $this->helpers->base64Url()->encode(str_repeat("\x01", 2592)),
+            'kid' => 'test-key',
+            'use' => 'sig',
+            'key_ops' => ['verify'],
+        ];
+        $did = (new DidJwkResolver($this->helpers))->generateDidJwkFromJwk($jwk);
+        $document = $this->sut()->resolveDocument($did);
+        $resolved = $document->resolveVerificationMethod(
+            new DidUrl($did . '#0'),
+            VerificationRelationshipEnum::Authentication,
+        );
+
+        $this->assertSame($jwk, $resolved->getPublicJwk());
+    }
+
+
     /**
      * Nothing is fetched, so a budget for network work having elapsed says nothing about whether this can be
      * answered. Refusing here would turn a free operation into a failure.
@@ -119,7 +141,7 @@ final class DidJwkDocumentResolverTest extends TestCase
     public function testRefusesAnOverLongIdentifier(): void
     {
         $this->expectException(DidException::class);
-        $this->expectExceptionMessage('longer than the 4096 characters');
+        $this->expectExceptionMessage('longer than the 6144 characters');
 
         $this->sut()->resolveDocument(
             DidJwkResolver::PREFIX . str_repeat('A', DidJwkResolver::MAX_ENCODED_JWK_LENGTH + 1),

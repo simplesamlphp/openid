@@ -58,7 +58,7 @@ final class DidJwkResolverTest extends TestCase
     public function testExtractJwkFromDidJwkThrowsForAnOverLongEncodedValue(): void
     {
         $this->expectException(DidException::class);
-        $this->expectExceptionMessage('longer than the 4096 characters');
+        $this->expectExceptionMessage('longer than the 6144 characters');
 
         $this->resolver->extractJwkFromDidJwk(
             DidJwkResolver::PREFIX . str_repeat('A', DidJwkResolver::MAX_ENCODED_JWK_LENGTH + 1),
@@ -120,7 +120,7 @@ final class DidJwkResolverTest extends TestCase
     public function testGenerateDidJwkFromJwkThrowsWhenTheResultWouldNotResolve(): void
     {
         $this->expectException(DidException::class);
-        $this->expectExceptionMessage('more than the 4096 characters');
+        $this->expectExceptionMessage('more than the 6144 characters');
 
         $this->resolver->generateDidJwkFromJwk([
             'kty' => 'RSA',

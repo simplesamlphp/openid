@@ -16,6 +16,9 @@ third points at a web server, so resolving one is a fetch — and the identifier
 that decides where that fetch goes is supplied by whoever is being
 authenticated. Most of what follows is about that difference.
 
+ML-DSA public keys are accepted in JWK form (`kty: "AKP"`) in `did:jwk` and
+`did:web` documents. The `did:key` resolver does not currently decode the draft ML-DSA public-key multicodecs.
+
 Resolution is most of what follows, but not all of it. A deployment identified by
 a `did:web` has to *serve* the document that identifier resolves to, and
 [Publishing a document](#publishing-a-document) builds that one.
@@ -346,14 +349,16 @@ Every one of these applies to input chosen by whoever is being authenticated.
 | Redirects | at most 3 hops, `https` only, revalidated per hop |
 | Host length | 253 characters, labels of at most 63 |
 | `did:key` base58 value | 2048 characters |
-| `did:jwk` encoded JWK | 4096 characters |
+| `did:jwk` encoded JWK | 6144 characters |
 
 The last two exist because decoding is the expensive part. Base58 decoding is
 superlinear in its input, so a value the size of a whole document costs seconds
 of CPU on something that could never have been a key; the `did:jwk` bound stops
 a base64url decode and a JSON decode running over a string as long as the
-request allowed. Both refuse before any decoding starts. An RSA-4096 public JWK
-encodes to about 1100 characters, so neither bound refuses anything legitimate.
+request allowed. Both refuse before any decoding starts. These are local resource
+limits, not limits imposed by the DID method specifications. A minimal ML-DSA-87
+public JWK encodes to 4662 characters; the `did:jwk` limit leaves room for optional
+JWK members as well.
 
 ## Handling a failure
 

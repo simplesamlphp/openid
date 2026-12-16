@@ -6,6 +6,7 @@ namespace SimpleSAML\Test\OpenID\OAuth2\Factories;
 
 use DateInterval;
 use Jose\Component\Core\JWK;
+use Jose\Component\Core\Util\AKPKey;
 use Jose\Component\KeyManagement\JWKFactory;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -143,7 +144,11 @@ final class DpopProofFactoryTest extends TestCase
     /**
      * @return \Iterator<
      *     string,
-     *     array{\Closure(): \Jose\Component\Core\JWK, \SimpleSAML\OpenID\Algorithms\SignatureAlgorithmEnum}
+     *     array{
+     *         0: \Closure(): \Jose\Component\Core\JWK,
+     *         1: \SimpleSAML\OpenID\Algorithms\SignatureAlgorithmEnum,
+     *         2?: string
+     *     }
      * >
      */
     public static function signingKeyProvider(): \Iterator
@@ -164,6 +169,12 @@ final class DpopProofFactoryTest extends TestCase
             static fn(): JWK => JWKFactory::createOKPKey('Ed25519'),
             SignatureAlgorithmEnum::EdDSA,
         ];
+        // RFC 9964 Appendix A.1 publishes the thumbprint of the key derived from the all-zero seed.
+        yield 'ML-DSA-44' => [
+            static fn(): JWK => AKPKey::generate('ML-DSA-44', str_repeat("\0", 32)),
+            SignatureAlgorithmEnum::MLDSA44,
+            'T4xl70S7MT6Zeq6r9V9fPJGVn76wfnXJ21-gyo0Gu6o',
+        ];
     }
 
 
@@ -174,22 +185,28 @@ final class DpopProofFactoryTest extends TestCase
     public function testCanBuildFromDataAndVerifyFromToken(
         \Closure $signingKey,
         SignatureAlgorithmEnum $algorithm,
+        ?string $expectedThumbprint = null,
     ): void {
+        if (!$algorithm->isSupported()) {
+            $this->markTestSkipped(sprintf('%s is not supported by this PHP/OpenSSL runtime.', $algorithm->value));
+        }
+
         $key = $signingKey();
-        $sut = $this->sut();
+        $expectedThumbprint ??= $key->thumbprint('sha256');
+        $sut = $this->sut('PT1M', $algorithm);
 
         $dpopProof = $sut->fromData(new JwkDecorator($key), $algorithm, $this->samplePayload);
 
         $this->assertSame('dpop+jwt', $dpopProof->getType());
         $this->assertSame($algorithm->value, $dpopProof->getAlgorithm());
         $this->assertEquals(self::requiredMembers($key), $dpopProof->getJsonWebKey());
-        $this->assertSame($key->thumbprint('sha256'), $dpopProof->getJwkThumbprint());
+        $this->assertSame($expectedThumbprint, $dpopProof->getJwkThumbprint());
         $dpopProof->verifyWithEmbeddedKey();
 
         $parsed = $sut->fromToken($dpopProof->getToken());
         $parsed->verifyWithEmbeddedKey();
 
-        $this->assertSame($key->thumbprint('sha256'), $parsed->getJwkThumbprint());
+        $this->assertSame($expectedThumbprint, $parsed->getJwkThumbprint());
         $this->assertSame('e1j3V_bKic8-LAEB', $parsed->getJwtId());
         $this->assertTrue($parsed->matchesHttpRequest('GET', 'https://resource.example.org/protectedresource'));
         $this->assertTrue($parsed->matchesAccessToken('Kz~8mXK1EalYznwH-LC-1fBAo.4Ljp~zsPE_NeO.gxU'));
@@ -204,7 +221,12 @@ final class DpopProofFactoryTest extends TestCase
      */
     protected static function requiredMembers(JWK $key): array
     {
-        return array_intersect_key($key->toPublic()->all(), array_flip(['kty', 'crv', 'x', 'y', 'n', 'e']));
+        $members = ['kty', 'crv', 'x', 'y', 'n', 'e'];
+        if ($key->get('kty') === 'AKP') {
+            $members = [...$members, 'alg', 'pub'];
+        }
+
+        return array_intersect_key($key->toPublic()->all(), array_flip($members));
     }
 
 
