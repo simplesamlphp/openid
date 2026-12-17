@@ -62,7 +62,14 @@ class CertificateFactory
 
         try {
             $pkiCertificate = PkiCertificate::fromDER($der);
-            $pkiEncoding = $pkiCertificate->toDER();
+            // Since pki-framework 1.6.4, toDER() gives a decoded certificate back in the octets it was received in,
+            // so the encoding is built from what it read instead: a certificate in an encoding pki-framework would
+            // not write itself, such as a default value encoded explicitly, then differs from the octets given.
+            $pkiEncoding = PkiCertificate::create(
+                $pkiCertificate->tbsCertificate(),
+                $pkiCertificate->signatureAlgorithm(),
+                $pkiCertificate->signatureValue(),
+            )->toDER();
         } catch (Throwable $throwable) {
             throw new X509Exception('Unable to parse the certificate.', (int)$throwable->getCode(), $throwable);
         }

@@ -35,7 +35,7 @@
         "psr/http-message": "^2",
         "psr/log": "^3",
         "psr/simple-cache": "^3",
-        "spomky-labs/pki-framework": "^1.2.1",
+        "spomky-labs/pki-framework": "^1.6.4",
         "symfony/polyfill-intl-normalizer": "^1.27",
         "web-token/jwt-library": "^3.4.10 || ^4.1.7"
     },
