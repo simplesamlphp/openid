@@ -142,7 +142,7 @@ final class JwsDecoratorBuilderTest extends TestCase
 
     public function testBuildFromDataThrowsJwsException(): void
     {
-        $this->jwsBuilderMock->expects($this->once())->method('create')
+        $this->jwsBuilderMock->expects($this->once())->method('withPayload')
             ->willThrowException(new \Exception('Error'));
 
         $this->expectException(JwsException::class);

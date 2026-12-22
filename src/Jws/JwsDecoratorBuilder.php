@@ -59,7 +59,7 @@ class JwsDecoratorBuilder
 
         try {
             return new JwsDecorator(
-                $this->jwsBuilder->create()->withPayload(
+                $this->jwsBuilder->withPayload(
                     $this->helpers->json()->encode($payload),
                 )->addSignature(
                     $signingKey->jwk(),

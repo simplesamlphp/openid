@@ -376,7 +376,7 @@ class Certificate
 
         try {
             /** @var array<string,mixed> $members A JWK's members, by their names. */
-            $members = JWKFactory::createFromX509Resource($this->openSslCertificate)->all();
+            $members = (new JWKFactory())->fromX509Resource($this->openSslCertificate)->all();
             $jwk = $this->helpers->jwk()->getRequiredMembers($members);
 
             return $this->publicKeyJwk = $this->helpers->jwk()->enforcePublicKey($jwk, 'certificate public key');

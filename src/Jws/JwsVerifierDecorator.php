@@ -30,11 +30,11 @@ class JwsVerifierDecorator
         int $signatureIndex,
         ?string $detachedPayload = null,
     ): bool {
-        return $this->jwsVerifier->verifyWithKeySet(
+        return $this->jwsVerifier->verify(
             $jwsDecorator->jws(),
             $jwksDecorator->jwks(),
             $signatureIndex,
             $detachedPayload,
-        );
+        )->isVerified();
     }
 }

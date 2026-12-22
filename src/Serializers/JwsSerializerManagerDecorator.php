@@ -32,6 +32,9 @@ class JwsSerializerManagerDecorator
 
     public function unserialize(string $input, ?string &$name = null): JwsDecorator
     {
-        return new JwsDecorator($this->jwsSerializerManager()->unserialize($input, $name));
+        $result = $this->jwsSerializerManager()->unserializeToken($input);
+        $name = $result->getSerializerName();
+
+        return new JwsDecorator($result->getJws());
     }
 }

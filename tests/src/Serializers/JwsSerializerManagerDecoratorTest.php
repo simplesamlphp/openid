@@ -71,4 +71,15 @@ final class JwsSerializerManagerDecoratorTest extends TestCase
             $this->sut()->unserialize('token'),
         );
     }
+
+
+    public function testUnserializeTellsWhichSerializerReadTheToken(): void
+    {
+        $this->jwsSerializerMock->expects($this->once())->method('unserialize');
+
+        $name = null;
+        $this->sut()->unserialize('token', $name);
+
+        $this->assertSame('mockSerializer', $name);
+    }
 }

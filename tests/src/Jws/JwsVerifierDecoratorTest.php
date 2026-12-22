@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\OpenID\Jws;
 
+use Jose\Component\Core\JWK;
 use Jose\Component\Signature\JWSVerifier;
+use Jose\Component\Signature\VerificationResult;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
@@ -45,14 +48,28 @@ final class JwsVerifierDecoratorTest extends TestCase
     }
 
 
-    public function testCanVerifyWithKeySet(): void
+    public static function verificationResultProvider(): \Iterator
     {
-        $this->jwsVerifierMock->expects($this->once())->method('verifyWithKeySet');
+        yield 'a key of the set verified the signature' => [
+            VerificationResult::success(0, new JWK(['kty' => 'EC'])),
+            true,
+        ];
+        yield 'no key did' => [VerificationResult::failure(0), false];
+    }
 
-        $this->sut()->verifyWithKeySet(
-            $this->createStub(\SimpleSAML\OpenID\Jws\JwsDecorator::class),
-            $this->createStub(\SimpleSAML\OpenID\Jwks\JwksDecorator::class),
-            0,
+
+    #[DataProvider('verificationResultProvider')]
+    public function testCanVerifyWithKeySet(VerificationResult $verificationResult, bool $isVerified): void
+    {
+        $this->jwsVerifierMock->expects($this->once())->method('verify')->willReturn($verificationResult);
+
+        $this->assertSame(
+            $isVerified,
+            $this->sut()->verifyWithKeySet(
+                $this->createStub(\SimpleSAML\OpenID\Jws\JwsDecorator::class),
+                $this->createStub(\SimpleSAML\OpenID\Jwks\JwksDecorator::class),
+                0,
+            ),
         );
     }
 }

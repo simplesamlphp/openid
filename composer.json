@@ -37,7 +37,8 @@
         "psr/simple-cache": "^3",
         "spomky-labs/pki-framework": "^1.6.4",
         "symfony/polyfill-intl-normalizer": "^1.27",
-        "web-token/jwt-library": "^3.4.10 || ^4.1.7"
+        "web-token/jwt-library": "^4.3.1",
+        "web-token/jwt-unsecured": "^4.3"
     },
     "suggest": {
         "ext-curl": "Needed for outbound address pinning. Without it a destination policy that requires pinning, which is what DID resolution uses, refuses every request."
@@ -72,10 +73,6 @@
         "pre-commit": [
             "vendor/bin/phpcbf -pn",
             "vendor/bin/phpcs -p",
-            "composer update web-token/jwt-framework --with web-token/jwt-framework:^3.4.10",
-            "vendor/bin/phpstan --memory-limit=1024M",
-            "vendor/bin/phpunit --no-coverage",
-            "composer update web-token/jwt-framework --with web-token/jwt-framework:^4.1.7",
             "vendor/bin/phpstan --memory-limit=1024M",
             "vendor/bin/phpunit",
             "vendor/bin/rector",
@@ -84,10 +81,6 @@
         ],
         "on-commit": [
             "vendor/bin/phpcs -p",
-            "composer update web-token/jwt-framework --with web-token/jwt-framework:^3.4.10",
-            "vendor/bin/phpstan --memory-limit=1024M",
-            "vendor/bin/phpunit --no-coverage",
-            "composer update web-token/jwt-framework --with web-token/jwt-framework:^4.1.7",
             "vendor/bin/phpstan --memory-limit=1024M",
             "vendor/bin/phpunit",
             "vendor/bin/rector --dry-run",

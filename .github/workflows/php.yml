@@ -47,7 +47,7 @@ jobs:
       enable_yamllinter: true
 
   unit-tests-linux:
-    name: "Unit tests, PHP ${{ matrix.php-versions }}, JWT ${{ matrix.jwt-version }}, ${{ matrix.operating-system }}"
+    name: "Unit tests, PHP ${{ matrix.php-versions }}, ${{ matrix.operating-system }}"
     runs-on: ${{ matrix.operating-system }}
     needs: [phplinter, linter]
     strategy:
@@ -55,7 +55,6 @@ jobs:
       matrix:
         operating-system: [ubuntu-latest]
         php-versions: ['8.2', '8.3', '8.4', '8.5', '8.6']
-        jwt-version: ['^3.4.10', '^4.1.7']
 
     steps:
       - name: Setup PHP, with composer and extensions
@@ -91,14 +90,11 @@ jobs:
           key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.json') }}
           restore-keys: ${{ runner.os }}-composer-
 
-      - name: Require specific dependencies
-        run: composer require web-token/jwt-framework:${{ matrix.jwt-version }} --no-update
-
       - name: Install Composer dependencies
         run: composer install --no-progress --prefer-dist --optimize-autoloader
 
       - name: Run unit tests with coverage
-        if: ${{ matrix.php-versions == '8.5' && matrix.jwt-version == '^4.1.7' }}
+        if: ${{ matrix.php-versions == '8.5' }}
         run: vendor/bin/phpunit
 
       - name: Run unit tests (no coverage)
@@ -106,14 +102,14 @@ jobs:
         run: vendor/bin/phpunit --no-coverage
 
       - name: Save coverage data
-        if: ${{ matrix.php-versions == '8.5' && matrix.jwt-version == '^4.1.7' }}
+        if: ${{ matrix.php-versions == '8.5' }}
         uses: actions/upload-artifact@v7
         with:
           name: coverage-data
           path: ${{ github.workspace }}/build
 
   unit-tests-windows:
-    name: "Unit tests, PHP ${{ matrix.php-versions }}, JWT ${{ matrix.jwt-version }}, ${{ matrix.operating-system }}"
+    name: "Unit tests, PHP ${{ matrix.php-versions }}, ${{ matrix.operating-system }}"
     runs-on: ${{ matrix.operating-system }}
     needs: [phplinter, linter]
     strategy:
@@ -121,7 +117,6 @@ jobs:
       matrix:
         operating-system: [windows-latest]
         php-versions: ['8.2', '8.4', '8.5', '8.6']
-        jwt-version: ['^4.1.7']
 
     steps:
       - name: Setup PHP, with composer and extensions
@@ -156,9 +151,6 @@ jobs:
           path: ${{ env.COMPOSER_CACHE }}
           key: ${{ runner.os }}-composer-${{ hashFiles('**\composer.json') }}
           restore-keys: ${{ runner.os }}-composer-
-
-      - name: Require specific dependencies
-        run: composer require web-token/jwt-framework:${{ matrix.jwt-version }} --no-update
 
       - name: Install Composer dependencies
         run: composer install --no-progress --prefer-dist --optimize-autoloader

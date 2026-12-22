@@ -60,6 +60,51 @@ carries a key object, such as web-token's `JWK`, used to have it turned into an
 array, and is now refused. Give the array instead, for example
 `$jwk->toPublic()->all()`.
 
+### web-token/jwt-library 4.3.1 is the minimum
+
+`web-token/jwt-library` moved from `^3.4.10 || ^4.1.7` to `^4.3.1`. Every
+release of the 3.x, 4.0 and 4.1 lines is affected by security advisories fixed
+only in later 4.2 and 4.3 releases, so Composer leaves them out when it resolves
+dependencies with its advisory blocking on, and 3.4 has reached its end of life.
+A deployment on 3.x or an earlier 4.x has to move to 4.3.1 or later, which still
+runs on PHP 8.2.
+
+Some of what this library accepts changes with it. How much of it is new depends
+on the release a deployment comes from; web-token's release notes have the rest.
+
+- A token whose protected header is an unusually large JSON document is refused
+  when parsed. web-token counts the objects, arrays and commas in it (in the
+  JSON serializations, together with those of the enclosing object) and stops
+  at 4096. Signing such a token is not refused.
+- An RSA key with a modulus over 16384 bits or a public exponent over 64 bits
+  can not sign or verify, although `Helpers\Jwk::enforcePublicKey()` takes an
+  exponent of up to 256 bits.
+- Keys of a key set which share a `kid` are all kept, and tried one after the
+  other until one verifies the signature. The last one used to replace the
+  others.
+- In the JSON serializations, a token with `"payload": ""` is verified as one
+  with an empty payload. It used to be taken for a token with a detached
+  payload, which is one without the `payload` member. A parsed token with an
+  empty or a detached payload can also be written back differently than before.
+- web-token's own exceptions, where they reach a caller or are the previous
+  exception of one of this library's, are often a subclass of the
+  `InvalidArgumentException` they used to be.
+
+Two things change for an application which passes web-token objects of its own to
+this library. `Jws\JwsVerifierDecorator` calls `JWSVerifier::verify()` instead of
+the deprecated `verifyWithKeySet()`, so **checks which a subclass adds to
+`verifyWithKeySet()` no longer run**, and have to move to `verify()`.
+`Jws\JwsDecoratorBuilder` uses its `JWSBuilder` as it is given, without clearing
+it first, so pass one to which no signature has been added yet.
+
+The `none` algorithm comes from a package of its own since 4.3,
+`web-token/jwt-unsecured`, which is now a dependency as well.
+`Algorithms\SignatureAlgorithmEnum::none->instance()` returns that package's
+`Jose\Unsecured\Signature\None`. Code which compares it with
+`Jose\Component\Signature\Algorithm\None`, now a deprecated subclass, has to
+name the new class. Its `verify()` throws for a key whose `kty` is not `none`,
+where it used to look at the signature only.
+
 ## 0.12.1
 
 ### A trust store which can not be set up ends path validation

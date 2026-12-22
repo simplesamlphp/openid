@@ -34,7 +34,7 @@ class JwkDecoratorFactory
         array $additionalData = [],
     ): JwkDecorator {
         return new JwkDecorator(
-            JWKFactory::createFromKeyFile($path, $password, $additionalData),
+            (new JWKFactory())->fromKeyFile($path, $password, $additionalData),
             $additionalData,
         );
     }
@@ -50,7 +50,7 @@ class JwkDecoratorFactory
         array $additionalData = [],
     ): JwkDecorator {
         return new JwkDecorator(
-            JWKFactory::createFromKey($key, $password, $additionalData),
+            (new JWKFactory())->fromKey($key, $password, $additionalData),
             $additionalData,
         );
     }
@@ -66,7 +66,7 @@ class JwkDecoratorFactory
         array $additionalData = [],
     ): JwkDecorator {
         return new JwkDecorator(
-            JWKFactory::createFromPKCS12CertificateFile($path, $password, $additionalData),
+            (new JWKFactory())->fromPKCS12CertificateFile($path, $password, $additionalData),
             $additionalData,
         );
     }
@@ -81,7 +81,7 @@ class JwkDecoratorFactory
         array $additionalData = [],
     ): JwkDecorator {
         return new JwkDecorator(
-            JWKFactory::createFromCertificateFile($path, $additionalData),
+            (new JWKFactory())->fromCertificateFile($path, $additionalData),
             $additionalData,
         );
     }
@@ -96,7 +96,7 @@ class JwkDecoratorFactory
         array $additionalData = [],
     ): JwkDecorator {
         return new JwkDecorator(
-            JWKFactory::createFromCertificate($certificate, $additionalData),
+            (new JWKFactory())->fromCertificate($certificate, $additionalData),
             $additionalData,
         );
     }
