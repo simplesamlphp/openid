@@ -315,6 +315,10 @@ final class DpopProofTest extends TestCase
             ['jwk' => self::JWK + ['d' => 'jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI']],
             'not part of a public EC key (jwk)',
         ];
+        yield 'key with metadata of the wrong type' => [
+            ['jwk' => self::JWK + ['ext' => 'true']],
+            'JWK member ext is not a boolean (jwk)',
+        ];
         yield 'symmetric key' => [['jwk' => ['kty' => 'oct', 'k' => 'c2VjcmV0']], 'not of an asymmetric key type'];
         yield 'short RSA key' => [
             [
@@ -616,7 +620,7 @@ final class DpopProofTest extends TestCase
     {
         // RFC 7638 section 3.2.2: optional members are left out "so that their absence or presence in the JWK does
         // not alter the resulting value".
-        $this->sampleHeader['jwk'] = ['kid' => 'key-1', 'use' => 'sig', 'alg' => 'ES256'] + self::JWK;
+        $this->sampleHeader['jwk'] = ['kid' => 'key-1', 'use' => 'sig', 'alg' => 'ES256', 'ext' => true] + self::JWK;
 
         $this->assertSame(self::JWK_THUMBPRINT, $this->sut()->getJwkThumbprint());
     }

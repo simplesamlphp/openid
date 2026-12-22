@@ -9,6 +9,7 @@ use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\JwtTypesEnum;
 use SimpleSAML\OpenID\Exceptions\DpopProofException;
 use SimpleSAML\OpenID\Exceptions\InvalidValueException;
+use SimpleSAML\OpenID\Helpers\Jwk;
 use SimpleSAML\OpenID\Jwk\JwkDecorator;
 use SimpleSAML\OpenID\Jws\Factories\ParsedJwsFactory;
 use SimpleSAML\OpenID\OAuth2\DpopProof;
@@ -44,7 +45,8 @@ class DpopProofFactory extends ParsedJwsFactory
      * one Helpers\Jwk::enforcePublicKey() accepts, so a symmetric key, whose public form would be the secret, is
      * refused before anything is signed. Only its required members go into the header ("kty" and the key
      * material, Helpers\Jwk::getRequiredMembers()): the signing key's "kid", "use", "key_ops" and the like
-     * describe the private key, and a "key_ops" of ["sign"] would leave the proof unverifiable.
+     * describe the private key, and a "key_ops" of ["sign"] would leave the proof unverifiable. That metadata is
+     * not checked either, since the proof does not carry it.
      *
      * The payload is the caller's: "jti", "htm", "htu" and "iat", and "ath" and "nonce" when they apply.
      *
@@ -58,9 +60,11 @@ class DpopProofFactory extends ParsedJwsFactory
         array $payload,
         array $header = [],
     ): DpopProof {
+        $metadataMembers = array_diff(Jwk::COMMON_MEMBERS, ['kty']);
+
         try {
             $publicKey = $this->helpers->jwk()->enforcePublicKey(
-                $signingKey->jwk()->toPublic()->all(),
+                array_diff_key($signingKey->jwk()->toPublic()->all(), array_flip($metadataMembers)),
                 ClaimsEnum::Jwk->value,
             );
         } catch (InvalidValueException $invalidValueException) {

@@ -227,6 +227,19 @@ final class DpopProofFactoryTest extends TestCase
     }
 
 
+    public function testTheSigningKeysMetadataIsNotLookedAt(): void
+    {
+        $key = JWKFactory::createECKey('P-256', ['kid' => null, 'x5c' => 'abc', 'ext' => 'true']);
+        $sut = $this->sut();
+
+        $dpopProof = $sut->fromData(new JwkDecorator($key), SignatureAlgorithmEnum::ES256, $this->samplePayload);
+
+        $this->assertEquals(self::requiredMembers($key), $dpopProof->getJsonWebKey());
+
+        $sut->fromToken($dpopProof->getToken())->verifyWithEmbeddedKey();
+    }
+
+
     public function testTheProofCarriesNoPrivateKeyMaterial(): void
     {
         $key = JWKFactory::createRSAKey(2048);

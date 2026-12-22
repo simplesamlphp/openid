@@ -16,7 +16,8 @@ use SimpleSAML\OpenID\Exceptions\InvalidValueException;
 class Jwk
 {
     /**
-     * The members RFC 7517 sections 4.1 to 4.9 define for a key of any type. None of them is key material.
+     * The members a key of any type may carry: those RFC 7517 sections 4.1 to 4.9 define, and "ext", which the Web
+     * Cryptography API registered and writes into every key it exports. None of them is key material.
      */
     public const COMMON_MEMBERS = [
         'kty',
@@ -28,6 +29,7 @@ class Jwk
         'x5c',
         'x5t',
         'x5t#S256',
+        'ext',
     ];
 
     /**
@@ -113,6 +115,33 @@ class Jwk
     protected const EDDSA_CURVES = ['Ed25519', 'Ed448'];
 
     /**
+     * The members of COMMON_MEMBERS which RFC 7517 has hold a string; "kty" is checked on its own.
+     */
+    protected const STRING_METADATA_MEMBERS = [
+        'use',
+        'alg',
+        'kid',
+        'x5u',
+        'x5t',
+        'x5t#S256',
+    ];
+
+    /**
+     * The members of COMMON_MEMBERS which RFC 7517 has hold an array of strings.
+     */
+    protected const STRING_LIST_METADATA_MEMBERS = [
+        'key_ops',
+        'x5c',
+    ];
+
+    /**
+     * The members of COMMON_MEMBERS which hold a boolean.
+     */
+    protected const BOOLEAN_METADATA_MEMBERS = [
+        'ext',
+    ];
+
+    /**
      * The base64url alphabet of RFC 4648 section 5 without padding, which RFC 7518 has the coordinates and the
      * RSA modulus and exponent encoded in.
      */
@@ -129,6 +158,10 @@ class Jwk
      * along with it, which RFC 7517 section 4 would have a recipient ignore instead ("if not understood by
      * implementations encountering them, they MUST be ignored"). A symmetric ("oct") key is refused: it is not
      * a public key at all, and its one member is the secret.
+     *
+     * A member of COMMON_MEMBERS which is present has to be of its type, null being none: a string, an array of
+     * strings for "key_ops" and "x5c", a boolean for "ext". What it says is not looked at here. The types are those
+     * of the decoded key, in which an empty JSON object, or one with the names "0", "1" and so on, is an array.
      *
      * The key material has to be in the representation RFC 7518 defines, since RFC 7638 section 7 has "JWK
      * Thumbprint values can only be relied upon to be unique for a given key if the implementation also
@@ -176,6 +209,8 @@ class Jwk
                 ),
             );
         }
+
+        $this->enforceMetadataTypes($jwk, $suffix);
 
         foreach ($keyMembers as $member) {
             $value = $jwk[$member] ?? null;
@@ -225,6 +260,56 @@ class Jwk
 
         /** @var array<string,mixed> $jwk */
         return $jwk;
+    }
+
+
+    /**
+     * Enforces that each member of COMMON_MEMBERS the key carries, "kty" aside, is of the type it is defined with.
+     *
+     * @param array<array-key,mixed> $jwk
+     * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
+     */
+    protected function enforceMetadataTypes(array $jwk, string $suffix): void
+    {
+        foreach (self::STRING_METADATA_MEMBERS as $member) {
+            if (array_key_exists($member, $jwk) && !is_string($jwk[$member])) {
+                throw new InvalidValueException(sprintf('JWK member %s is not a string%s.', $member, $suffix));
+            }
+        }
+
+        foreach (self::STRING_LIST_METADATA_MEMBERS as $member) {
+            if (!array_key_exists($member, $jwk)) {
+                continue;
+            }
+
+            if (!$this->isListOfStrings($jwk[$member])) {
+                throw new InvalidValueException(
+                    sprintf('JWK member %s is not an array of strings%s.', $member, $suffix),
+                );
+            }
+        }
+
+        foreach (self::BOOLEAN_METADATA_MEMBERS as $member) {
+            if (array_key_exists($member, $jwk) && !is_bool($jwk[$member])) {
+                throw new InvalidValueException(sprintf('JWK member %s is not a boolean%s.', $member, $suffix));
+            }
+        }
+    }
+
+
+    protected function isListOfStrings(mixed $value): bool
+    {
+        if (!is_array($value) || !array_is_list($value)) {
+            return false;
+        }
+
+        foreach ($value as $item) {
+            if (!is_string($item)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
 

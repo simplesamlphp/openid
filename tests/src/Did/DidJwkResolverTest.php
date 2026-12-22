@@ -343,6 +343,16 @@ final class DidJwkResolverTest extends TestCase
                 'use' => 'enc',
             ],
         ];
+        yield 'P-256 key exported by the Web Cryptography API' => [
+            [
+                'kty' => 'EC',
+                'crv' => 'P-256',
+                'x' => 'nUWAoAv3XZith8E7i19OdaxOLYFOwM-Z2EuM02TirT4',
+                'y' => 'HskHU8BjUi1U9Xqi7Swmj8gwAK_0xkcDjEW_71SosEY',
+                'key_ops' => ['verify'],
+                'ext' => true,
+            ],
+        ];
     }
 
 

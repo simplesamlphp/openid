@@ -20,7 +20,8 @@ use SimpleSAML\OpenID\Exceptions\DidException;
 class PublicJwkValidator
 {
     /**
-     * Members permitted regardless of key type.
+     * Members permitted regardless of key type: those RFC 7517 defines, and `ext`, which the Web Cryptography API
+     * registered and writes into every key it exports.
      */
     protected const COMMON_MEMBERS = [
         'kty',
@@ -32,6 +33,7 @@ class PublicJwkValidator
         'x5c',
         'x5t',
         'x5t#S256',
+        'ext',
     ];
 
     /**
@@ -60,6 +62,13 @@ class PublicJwkValidator
     protected const STRING_LIST_MEMBERS = [
         'key_ops',
         'x5c',
+    ];
+
+    /**
+     * Members which, where present, must carry a boolean.
+     */
+    protected const BOOLEAN_MEMBERS = [
+        'ext',
     ];
 
     /**
@@ -186,6 +195,12 @@ class PublicJwkValidator
         foreach (self::STRING_LIST_MEMBERS as $member) {
             if (array_key_exists($member, $jwk)) {
                 $this->requireStringListMember($jwk, $member);
+            }
+        }
+
+        foreach (self::BOOLEAN_MEMBERS as $member) {
+            if (array_key_exists($member, $jwk) && !is_bool($jwk[$member])) {
+                throw new DidException(sprintf('JWK member "%s" must be a boolean.', $member));
             }
         }
 

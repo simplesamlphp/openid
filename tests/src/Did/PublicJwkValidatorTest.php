@@ -65,6 +65,10 @@ final class PublicJwkValidatorTest extends TestCase
         yield 'EC P-256 with optional members' => [
             self::EC_JWK + ['kid' => 'key-1', 'use' => 'sig', 'key_ops' => ['verify'], 'x5c' => ['abc']],
         ];
+        yield 'EC P-256 as the Web Cryptography API exports it' => [
+            self::EC_JWK + ['key_ops' => ['verify'], 'ext' => true],
+        ];
+        yield 'OKP Ed25519 with a false ext' => [self::OKP_JWK + ['ext' => false]];
         yield 'EC secp256k1' => [['kty' => 'EC', 'crv' => 'secp256k1'] + self::COORDINATES];
         yield 'OKP Ed25519' => [self::OKP_JWK];
         yield 'OKP Ed25519 with EdDSA' => [self::OKP_JWK + ['alg' => 'EdDSA']];
@@ -263,5 +267,8 @@ final class PublicJwkValidatorTest extends TestCase
             self::EC_JWK + ['alg' => 256],
             'JWK member "alg" must be a non-empty string.',
         ];
+        yield 'ext is a string' => [self::EC_JWK + ['ext' => 'true'], 'JWK member "ext" must be a boolean.'];
+        yield 'ext is a number' => [self::EC_JWK + ['ext' => 1], 'JWK member "ext" must be a boolean.'];
+        yield 'ext is null' => [self::EC_JWK + ['ext' => null], 'JWK member "ext" must be a boolean.'];
     }
 }

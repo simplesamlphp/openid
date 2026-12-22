@@ -18,9 +18,9 @@ the holder deals with. It now checks the key as resolution will read it back
 from the value, and throws `DidException` for one it refuses. A key is refused
 if it has:
 
-- a member other than those of a public key and the metadata RFC 7517 defines,
-  so a private key, but also a public key exported with extra members, such as
-  Web Crypto's `ext`;
+- a member other than those of a public key, the metadata RFC 7517 defines and
+  Web Crypto's `ext`, so a private key, but also a public key exported with
+  extra members;
 - a key type other than EC, OKP and RSA, or a curve its type does not have;
 - a member its key type requires missing or empty, key material that is not
   base64url, or coordinates of the wrong length for their curve;
@@ -44,9 +44,9 @@ The constructor takes the validator as a new optional second argument, and
 header parameter as any JSON object or array. It now applies the checks
 `OAuth2\DpopProof::getJsonWebKey()` applies to the same parameter,
 `Helpers\Jwk::enforcePublicKey()` and `enforceKeyFitsSignatureAlgorithm()`. The
-key must carry only the members of a public EC, RSA or OKP key and the metadata
-RFC 7517 defines, so no private key (OpenID4VCI 1.0 appendix F.4) and no extra
-member such as Web Crypto's `ext`, with its key material in its one canonical
+key must carry only the members of a public EC, RSA or OKP key, the metadata
+RFC 7517 defines and Web Crypto's `ext`, so no private key (OpenID4VCI 1.0
+appendix F.4) and no other member, with its key material in its one canonical
 encoding. It must also be a key the proof's `alg` can be used with: an EC key on
 the curve of the ECDSA algorithm, an Ed25519 or Ed448 key for EdDSA, or an RSA
 key of 2048 to 8192 bits whose modulus and exponent pass the other checks of
@@ -59,6 +59,23 @@ as before. A proof built with `OpenId4VciProofFactory::fromData()` whose header
 carries a key object, such as web-token's `JWK`, used to have it turned into an
 array, and is now refused. Give the array instead, for example
 `$jwk->toPublic()->all()`.
+
+### The metadata of a public JWK has to be of the type it is defined with
+
+`Helpers\Jwk::enforcePublicKey()` looked only at the names of a key's metadata
+members. It now refuses a key with one of the wrong type, `null` included:
+`use`, `alg`, `kid`, `x5u`, `x5t` and `x5t#S256` have to be strings, `key_ops`
+and `x5c` arrays of strings. An empty string or array is still accepted. This
+reaches every key that method checks: the `jwk` of a DPoP proof and of an
+OpenID4VCI key proof, the key a client attestation confirms, and the keys a key
+attestation attests to. `X509\Certificate::hasPublicKey()` and
+`VerifiableCredentials\KeyAttestation::hasAttestedKey()` return false for such a
+key.
+
+All of these, the keys of a DID document and the key
+`OAuth2\Factories\DpopProofFactory` signs with can now carry `ext`, which the
+Web Cryptography API writes into every key it exports, as a boolean. Such a key
+used to be refused.
 
 ### web-token/jwt-library 4.3.1 is the minimum
 

@@ -210,6 +210,10 @@ final class OpenId4VciProofTest extends TestCase
     public static function acceptedJwkProvider(): \Iterator
     {
         yield 'P-256 key for ES256' => [self::PUBLIC_JWK, 'ES256'];
+        yield 'P-256 key exported by the Web Cryptography API' => [
+            self::PUBLIC_JWK + ['key_ops' => ['verify'], 'ext' => true],
+            'ES256',
+        ];
         yield 'Ed25519 key for EdDSA' => [
             [
                 'kty' => 'OKP',
@@ -249,6 +253,11 @@ final class OpenId4VciProofTest extends TestCase
             [...self::PUBLIC_JWK, 'd' => '870MB6gfuTJ4HtUnUvYMyJpr5eUZNP4Bk43bVdj3eAE'],
             'ES256',
             'JWK carries members which are not part of a public EC key (jwk).',
+        ];
+        yield 'metadata of the wrong type' => [
+            [...self::PUBLIC_JWK, 'key_ops' => 'verify'],
+            'ES256',
+            'JWK member key_ops is not an array of strings (jwk).',
         ];
         yield 'not a JSON object' => [
             'not-a-key',

@@ -156,6 +156,12 @@ final class JwkTest extends TestCase
                 'x5t#S256' => 'dGh1bWI',
             ],
         ];
+        yield 'as the Web Cryptography API exports it' => [
+            self::EC_P256_KEY + ['key_ops' => ['verify'], 'ext' => true],
+        ];
+        yield 'with a false ext' => [self::OKP_ED25519_KEY + ['ext' => false]];
+        // Only the types are checked, not what the members say.
+        yield 'with empty metadata' => [self::EC_P256_KEY + ['kid' => '', 'key_ops' => [], 'x5c' => []]];
     }
 
 
@@ -211,6 +217,37 @@ final class JwkTest extends TestCase
         ];
         yield 'a numeric member name' => [
             self::EC_P256_KEY + [0 => 'x'],
+            'members which are not part of a public EC key',
+        ];
+
+        foreach (['use', 'alg', 'kid', 'x5u', 'x5t', 'x5t#S256'] as $member) {
+            yield $member . ' that is not a string' => [
+                self::EC_P256_KEY + [$member => ['value']],
+                sprintf('member %s is not a string', $member),
+            ];
+            yield $member . ' that is null' => [
+                self::EC_P256_KEY + [$member => null],
+                sprintf('member %s is not a string', $member),
+            ];
+        }
+
+        foreach (['key_ops', 'x5c'] as $member) {
+            $message = sprintf('member %s is not an array of strings', $member);
+            yield $member . ' that is a string' => [self::EC_P256_KEY + [$member => 'value'], $message];
+            yield $member . ' that is an object' => [self::EC_P256_KEY + [$member => ['a' => 'value']], $message];
+            yield $member . ' that holds a number' => [self::EC_P256_KEY + [$member => ['value', 1]], $message];
+            yield $member . ' that is null' => [self::EC_P256_KEY + [$member => null], $message];
+        }
+
+        yield 'ext that is a string' => [self::EC_P256_KEY + ['ext' => 'true'], 'member ext is not a boolean'];
+        yield 'ext that is a number' => [self::EC_P256_KEY + ['ext' => 1], 'member ext is not a boolean'];
+        yield 'ext that is null' => [self::EC_P256_KEY + ['ext' => null], 'member ext is not a boolean'];
+        yield 'a private key exported by the Web Cryptography API' => [
+            self::EC_P256_KEY + [
+                'd' => 'jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI',
+                'key_ops' => ['sign'],
+                'ext' => true,
+            ],
             'members which are not part of a public EC key',
         ];
         yield 'no y' => [array_diff_key(self::EC_P256_KEY, ['y' => true]), 'no y member'];
@@ -356,7 +393,14 @@ final class JwkTest extends TestCase
 
     public function testCanTakeTheRequiredMembersOfAPublicKey(): void
     {
-        $metadata = ['kid' => 'key-1', 'use' => 'sig', 'key_ops' => ['sign'], 'alg' => 'ES256', 'x5c' => ['MIIB']];
+        $metadata = [
+            'kid' => 'key-1',
+            'use' => 'sig',
+            'key_ops' => ['sign'],
+            'alg' => 'ES256',
+            'x5c' => ['MIIB'],
+            'ext' => true,
+        ];
 
         $this->assertSame(self::EC_P256_KEY, $this->sut()->getRequiredMembers(self::EC_P256_KEY + $metadata));
         $this->assertSame(self::rsaKey(), $this->sut()->getRequiredMembers(self::rsaKey() + $metadata));
