@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SimpleSAML\OpenID\Did;
 
+use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
+use SimpleSAML\OpenID\Codebooks\PublicKeyUseEnum;
 use SimpleSAML\OpenID\Exceptions\DidException;
 use SimpleSAML\OpenID\Helpers;
 
@@ -30,6 +32,7 @@ class DidJwkResolver
 
     public function __construct(
         protected readonly Helpers $helpers,
+        protected readonly PublicJwkValidator $publicJwkValidator = new PublicJwkValidator(),
     ) {
     }
 
@@ -84,31 +87,83 @@ class DidJwkResolver
     /**
      * Generate a did:jwk value from a JWK array.
      *
-     * @param mixed[] $jwk The JWK representation of the key
-     * @return string The did:jwk value (e.g., did:jwk:eyJrdHkiOiJPS1AiLCJjcnYiOiJFZDI1NTE5IiwidXNlIjoic2lnIiwieCI6IjExLU9fSjZfSzhfbXUyXzVfSzhfbXUyXzVfSzhfbXUyXzUifQ)
+     * The JWK must be a public key, as PublicJwkValidator has it, whose "use", if it has one, is "sig" or
+     * "enc". A private key, or one of a type a DID document can not carry, is refused rather than reduced to
+     * its public members, since a caller handing one over has mistaken which key it holds.
+     *
+     * @param mixed[] $jwk The JWK representation of the public key
+     * @return string The did:jwk value (e.g., did:jwk:eyJrdHkiOiJPS1AiLCJjcnYiOiJFZDI1NTE5IiwieCI6IjExcVlBWUt4Q3JmVlNfN1R5V1FIT2c3aGN2UGFwaU1scndJYWFQY0hVUm8ifQ)
      * @throws \JsonException If the JWK cannot be encoded to JSON
-     * @throws \SimpleSAML\OpenID\Exceptions\DidException If the JWK encodes to more than a did:jwk value
-         may carry
+     * @throws \SimpleSAML\OpenID\Exceptions\DidException If the JWK is not a public key a did:jwk document
+         can be built for, or it encodes to more than a did:jwk value may carry
      */
     public function generateDidJwkFromJwk(array $jwk): string
     {
         $jsonJwk = $this->helpers->json()->encode($jwk);
         $encodedJwk = $this->helpers->base64Url()->encode($jsonJwk);
 
-        // The same bound extraction applies, so this class can never emit an identifier it would then
-        // refuse to resolve. Raising the bound instead would weaken a check that exists for values
-        // supplied by whoever is being authenticated, in order to carry members - a certificate chain,
-        // most of all - that a verification method has no use for.
+        // The same bound extraction applies, checked as extraction checks it: before anything is decoded. The
+        // identifier must resolve, and what pushes a public key past the bound is members a verification
+        // method has no use for, a certificate chain most of all.
         if (strlen($encodedJwk) > self::MAX_ENCODED_JWK_LENGTH) {
             throw new DidException(
                 sprintf(
                     'The JWK encodes to more than the %d characters a did:jwk value may carry. Remove ' .
-                    'members a verification method does not need, such as a certificate chain.',
+                    'members a verification method does not need, such as private key members or a ' .
+                    'certificate chain.',
                     self::MAX_ENCODED_JWK_LENGTH,
                 ),
             );
         }
 
+        // A did:jwk value is an identifier, handed to anyone the holder deals with, so whatever goes into
+        // it is disclosed. The key is checked as resolution will read it back, not as the array given,
+        // whose values JSON encoding may turn into others (a backed enum into its value, for one).
+        $this->enforceResolvableKey($jsonJwk);
+
         return self::PREFIX . $encodedJwk;
+    }
+
+
+    /**
+     * Enforces what DidDocumentFactory::forDidJwk() holds the key of a did:jwk value to, so that this class
+     * never emits an identifier naming a key it would then refuse: JSON extractJwkFromDidJwk() can read back,
+     * public key members only, see PublicJwkValidator, and a "use" the document's verification relationships
+     * can be derived from, see DidDocumentFactory::relationshipsFor().
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\DidException
+     */
+    protected function enforceResolvableKey(string $jsonJwk): void
+    {
+        try {
+            $jwk = $this->helpers->json()->decode($jsonJwk);
+        } catch (\JsonException $jsonException) {
+            throw new DidException(
+                'The JWK can not be read back from JSON as resolution reads it: ' . $jsonException->getMessage(),
+                0,
+                $jsonException,
+            );
+        }
+
+        if (!is_array($jwk)) {
+            throw new DidException('The JWK is not a JSON object.');
+        }
+
+        $this->publicJwkValidator->validate($jwk);
+
+        // Exactly the test relationshipsFor() applies, rather than leaning on the validator to have refused a
+        // "use" which is not a string: the validator is the caller's to choose.
+        $use = $jwk[ClaimsEnum::Use->value] ?? null;
+
+        if (
+            $use !== null &&
+            $use !== PublicKeyUseEnum::Signature->value &&
+            $use !== PublicKeyUseEnum::Encryption->value
+        ) {
+            throw new DidException(
+                'A did:jwk value cannot be generated for a key whose "use" is neither sig nor enc, since no ' .
+                'DID document could be built for it.',
+            );
+        }
     }
 }

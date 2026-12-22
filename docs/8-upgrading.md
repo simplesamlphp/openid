@@ -8,6 +8,58 @@ it moves.
 Purely additive API — a new class, a new optional argument with a default that
 preserves the old behaviour — is not listed here.
 
+## Unreleased
+
+### A did:jwk value is generated from a public key only
+
+`Did\DidJwkResolver::generateDidJwkFromJwk()` encoded whatever JWK it was
+given, private members included, into an identifier which is handed to anyone
+the holder deals with. It now checks the key as resolution will read it back
+from the value, and throws `DidException` for one it refuses. A key is refused
+if it has:
+
+- a member other than those of a public key and the metadata RFC 7517 defines,
+  so a private key, but also a public key exported with extra members, such as
+  Web Crypto's `ext`;
+- a key type other than EC, OKP and RSA, or a curve its type does not have;
+- a member its key type requires missing or empty, key material that is not
+  base64url, or coordinates of the wrong length for their curve;
+- an `alg` `Did\PublicJwkValidator` lists as needing a symmetric key or no
+  key at all (the HMAC, key-wrapping and PBES2 algorithms, `dir` and `none`),
+  or an algorithm it knows which the key can not be used with (an `alg` it
+  does not know is left alone, as it is at resolution);
+- a metadata member of the wrong type, or an empty one;
+- a `use` other than `sig` or `enc`.
+
+The first five are `Did\PublicJwkValidator`'s checks. The key is refused rather
+than reduced to its public members. These are the checks
+`Did\Factories\DidDocumentFactory::forDidJwk()` already applied when resolving
+a did:jwk value, so only values which would not have resolved are affected.
+The constructor takes the validator as a new optional second argument, and
+`Did::didJwkResolver()` passes its own.
+
+### The `jwk` of an OpenID4VCI key proof is held to a public key its algorithm can use
+
+`VerifiableCredentials\OpenId4VciProof::getJsonWebKey()` returned the `jwk`
+header parameter as any JSON object or array. It now applies the checks
+`OAuth2\DpopProof::getJsonWebKey()` applies to the same parameter,
+`Helpers\Jwk::enforcePublicKey()` and `enforceKeyFitsSignatureAlgorithm()`. The
+key must carry only the members of a public EC, RSA or OKP key and the metadata
+RFC 7517 defines, so no private key (OpenID4VCI 1.0 appendix F.4) and no extra
+member such as Web Crypto's `ext`, with its key material in its one canonical
+encoding. It must also be a key the proof's `alg` can be used with: an EC key on
+the curve of the ECDSA algorithm, an Ed25519 or Ed448 key for EdDSA, or an RSA
+key of 2048 to 8192 bits whose modulus and exponent pass the other checks of
+`Helpers\Jwk::enforcePublicKey()`. A proof whose `jwk` is a JSON object or array
+failing these checks used to construct, and is now refused, with the failure in
+the construction's `JwsException`; one whose `jwk` is a string, number or
+boolean was refused before as well. A `jwk` header which is present has to be a
+JSON object, as in a parsed token; one which is `null` is still taken as absent,
+as before. A proof built with `OpenId4VciProofFactory::fromData()` whose header
+carries a key object, such as web-token's `JWK`, used to have it turned into an
+array, and is now refused. Give the array instead, for example
+`$jwk->toPublic()->all()`.
+
 ## 0.12.1
 
 ### A trust store which can not be set up ends path validation

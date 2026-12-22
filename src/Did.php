@@ -298,6 +298,7 @@ class Did
     {
         return $this->didJwkResolver ??= new DidJwkResolver(
             $this->helpers(),
+            $this->publicJwkValidator(),
         );
     }
 

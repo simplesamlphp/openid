@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SimpleSAML\OpenID\VerifiableCredentials;
 
+use SimpleSAML\OpenID\Algorithms\SignatureAlgorithmEnum;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\JwtTypesEnum;
 use SimpleSAML\OpenID\Exceptions\OpenId4VciProofException;
@@ -47,17 +48,39 @@ class OpenId4VciProof extends ParsedJws
 
 
     /**
-     * @return ?mixed[]
+     * The public key the proof is signed with, where the "jwk" header parameter carries it.
+     *
+     * @return ?array<string,mixed>
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
+     * @throws \SimpleSAML\OpenID\Exceptions\OpenId4VciProofException
+     * @throws \SimpleSAML\OpenID\Exceptions\TrustMarkDelegationException
      */
     public function getJsonWebKey(): ?array
     {
+        // Appendix F.1: "jwk: OPTIONAL. JOSE Header containing the key material the new Credential is to be
+        // bound to." Appendix F.4 has the issuer ensure that "the signature on the key proof verifies with the
+        // public key contained in the header parameter" and that "the header parameter does not contain a
+        // private key". Held to the same checks as the "jwk" of a DPoP proof (DpopProof::getJsonWebKey()): the
+        // members of a public key of an asymmetric type, see Helpers\Jwk::enforcePublicKey(), of a type and
+        // size the algorithm can be used with, see Helpers\Jwk::enforceKeyFitsSignatureAlgorithm().
         $claimKey = ClaimsEnum::Jwk->value;
 
         $jwk = $this->getHeaderClaim($claimKey);
 
-        return is_null($jwk) ? null : $this->helpers->type()->ensureArray($jwk, $claimKey);
+        if (is_null($jwk)) {
+            return null;
+        }
+
+        $jwk = $this->helpers->jwk()->enforcePublicKey($jwk, $claimKey);
+
+        $this->helpers->jwk()->enforceKeyFitsSignatureAlgorithm(
+            $jwk,
+            SignatureAlgorithmEnum::from($this->getAlgorithm()),
+            $claimKey,
+        );
+
+        return $jwk;
     }
 
 

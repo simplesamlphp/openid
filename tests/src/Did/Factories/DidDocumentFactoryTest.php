@@ -7,6 +7,7 @@ namespace SimpleSAML\Test\OpenID\Did\Factories;
 use Jose\Component\Core\JWK;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DataProviderExternal;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Algorithms\SignatureAlgorithmEnum;
@@ -28,6 +29,7 @@ use SimpleSAML\OpenID\Jwk\JwkDecorator;
 use SimpleSAML\OpenID\ValueAbstracts\KeyPair;
 use SimpleSAML\OpenID\ValueAbstracts\SignatureKeyPair;
 use SimpleSAML\OpenID\ValueAbstracts\SignatureKeyPairBag;
+use SimpleSAML\Test\OpenID\Did\DidJwkResolverTest;
 
 #[CoversClass(DidDocumentFactory::class)]
 #[UsesClass(DidDocument::class)]
@@ -598,6 +600,24 @@ final class DidDocumentFactoryTest extends TestCase
         );
 
         $this->assertSame(self::EC_JWK, $resolved->getPublicJwk());
+    }
+
+
+    /**
+     * What DidJwkResolver::generateDidJwkFromJwk() emits resolves: the generator holds the key to the checks
+     * forDidJwk() applies, and the two must not drift apart.
+     *
+     * @param array<string,mixed> $jwk
+     */
+    #[DataProviderExternal(DidJwkResolverTest::class, 'publicKeyProvider')]
+    public function testForDidJwkBuildsTheDocumentOfAGeneratedValue(array $jwk): void
+    {
+        $did = (new DidJwkResolver($this->helpers))->generateDidJwkFromJwk($jwk);
+
+        $document = $this->sut()->forDidJwk(new DidUrl($did));
+
+        $this->assertSame($did, $document->getId());
+        $this->assertSame($jwk, $document->getVerificationMethods()[$did . '#0']->getPublicJwk());
     }
 
 
