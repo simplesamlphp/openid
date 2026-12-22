@@ -12,6 +12,9 @@ enum ClaimsEnum: string
     // _SelectiveDisclosureAlgorithm
     case _SdAlg = '_sd_alg';
 
+    // Trust Chain constraint, OpenID Federation 1.0 section 6.2
+    case AllowedEntityTypes = 'allowed_entity_types';
+
     // @context
     case AtContext = '@context';
 
@@ -141,6 +144,9 @@ enum ClaimsEnum: string
 
     case CodeChallengeMethodsSupported = 'code_challenge_methods_supported';
 
+    // Trust Chain constraints of a Subordinate Statement, OpenID Federation 1.0 section 6.2
+    case Constraints = 'constraints';
+
     case Contacts = 'contacts';
 
     case Controller = 'controller';
@@ -218,6 +224,9 @@ enum ClaimsEnum: string
     case Events = 'events';
 
     case Evidence = 'evidence';
+
+    // Member of naming_constraints
+    case Excluded = 'excluded';
 
     // ExpirationTime
     case Exp = 'exp';
@@ -352,6 +361,9 @@ enum ClaimsEnum: string
 
     case Mandatory = 'mandatory';
 
+    // Trust Chain constraint
+    case MaxPathLength = 'max_path_length';
+
     case Metadata = 'metadata';
 
     case MetadataPolicy = 'metadata_policy';
@@ -360,6 +372,9 @@ enum ClaimsEnum: string
     case MetadataPolicyCrit = 'metadata_policy_crit';
 
     case Name = 'name';
+
+    // Trust Chain constraint
+    case NamingConstraints = 'naming_constraints';
 
     case Next = 'next';
 
@@ -390,6 +405,9 @@ enum ClaimsEnum: string
     case Path = 'path';
 
     case PeerTrustChain = 'peer_trust_chain';
+
+    // Member of naming_constraints
+    case Permitted = 'permitted';
 
     // Of a W3C VCDM `termsOfUse` entry; under OpenID Fed DCP it carries the Issuer's Entity Identifier.
     case Policy_Id = 'policyId';

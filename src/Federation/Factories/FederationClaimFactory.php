@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace SimpleSAML\OpenID\Federation\Factories;
 
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
+use SimpleSAML\OpenID\Exceptions\InvalidValueException;
 use SimpleSAML\OpenID\Exceptions\TrustMarkException;
 use SimpleSAML\OpenID\Factories\ClaimFactory;
+use SimpleSAML\OpenID\Federation\Claims\ConstraintsClaimValue;
+use SimpleSAML\OpenID\Federation\Claims\NamingConstraintsClaimValue;
 use SimpleSAML\OpenID\Federation\Claims\TrustMarkIssuersClaimBag;
 use SimpleSAML\OpenID\Federation\Claims\TrustMarkIssuersClaimValue;
 use SimpleSAML\OpenID\Federation\Claims\TrustMarkOwnersClaimBag;
@@ -14,6 +17,7 @@ use SimpleSAML\OpenID\Federation\Claims\TrustMarkOwnersClaimValue;
 use SimpleSAML\OpenID\Federation\Claims\TrustMarksClaimBag;
 use SimpleSAML\OpenID\Federation\Claims\TrustMarksClaimValue;
 use SimpleSAML\OpenID\Helpers;
+use stdClass;
 
 /**
  * @see \SimpleSAML\Test\OpenID\Federation\Factories\FederationClaimFactoryTest
@@ -200,5 +204,85 @@ class FederationClaimFactory
         TrustMarkIssuersClaimValue ...$trustMarkIssuersClaimValues,
     ): TrustMarkIssuersClaimBag {
         return new TrustMarkIssuersClaimBag(...$trustMarkIssuersClaimValues);
+    }
+
+
+    /**
+     * A member which is present has to be syntactically correct (OpenID Federation 1.0 section 3.2, step 19), so
+     * none is converted into the type it should have had, and null is no value for any of them.
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
+     */
+    public function buildConstraintsClaimValueFrom(mixed $constraintsClaimData): ConstraintsClaimValue
+    {
+        $constraints = $this->enforceJsonObject($constraintsClaimData, ClaimsEnum::Constraints->value);
+
+        $maxPathLength = null;
+        if (array_key_exists(ClaimsEnum::MaxPathLength->value, $constraints)) {
+            $maxPathLength = $constraints[ClaimsEnum::MaxPathLength->value];
+
+            if (!is_int($maxPathLength)) {
+                throw new InvalidValueException('The max_path_length constraint is not an integer.');
+            }
+        }
+
+        $allowedEntityTypes = null;
+        if (array_key_exists(ClaimsEnum::AllowedEntityTypes->value, $constraints)) {
+            $allowedEntityTypes = $this->helpers->type()->enforceListOfNonEmptyStrings(
+                $constraints[ClaimsEnum::AllowedEntityTypes->value],
+                ClaimsEnum::AllowedEntityTypes->value,
+            );
+        }
+
+        $namingConstraints = null;
+        if (array_key_exists(ClaimsEnum::NamingConstraints->value, $constraints)) {
+            $namingConstraints = $this->buildNamingConstraintsClaimValueFrom(
+                $constraints[ClaimsEnum::NamingConstraints->value],
+            );
+        }
+
+        return new ConstraintsClaimValue($maxPathLength, $namingConstraints, $allowedEntityTypes);
+    }
+
+
+    /**
+     * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
+     */
+    public function buildNamingConstraintsClaimValueFrom(mixed $namingConstraintsData): NamingConstraintsClaimValue
+    {
+        $namingConstraints = $this->enforceJsonObject($namingConstraintsData, ClaimsEnum::NamingConstraints->value);
+
+        $names = [];
+        foreach ([ClaimsEnum::Permitted->value, ClaimsEnum::Excluded->value] as $member) {
+            $names[$member] = array_key_exists($member, $namingConstraints) ?
+            $this->helpers->type()->enforceListOfNonEmptyStrings($namingConstraints[$member], $member) :
+            null;
+        }
+
+        return new NamingConstraintsClaimValue(
+            $names[ClaimsEnum::Permitted->value],
+            $names[ClaimsEnum::Excluded->value] ?? [],
+        );
+    }
+
+
+    /**
+     * The members of a JSON object, decoded into a \stdClass, or into an array which can not have been a JSON array.
+     * An empty array can, so an empty object has to be given as a \stdClass.
+     *
+     * @return array<array-key,mixed>
+     * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
+     */
+    protected function enforceJsonObject(mixed $value, string $name): array
+    {
+        if ($value instanceof stdClass) {
+            return (array)$value;
+        }
+
+        if (!is_array($value) || array_is_list($value)) {
+            throw new InvalidValueException(sprintf('%s is not a JSON object.', $name));
+        }
+
+        return $value;
     }
 }

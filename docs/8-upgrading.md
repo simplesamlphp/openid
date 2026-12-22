@@ -60,6 +60,30 @@ carries a key object, such as web-token's `JWK`, used to have it turned into an
 array, and is now refused. Give the array instead, for example
 `$jwk->toPublic()->all()`.
 
+### Trust Chain constraints are enforced
+
+The `constraints` claim of a subordinate statement (OpenID Federation 1.0,
+section 6.2) was not read, so a trust chain resolved although an entity in it
+broke a constraint set by one of its superiors. `Federation\TrustChain` now
+enforces the three constraints the specification defines:
+
+- a chain with more Intermediates than a `max_path_length` allows is refused, and
+  so is one with an entity whose identifier is outside the `naming_constraints`,
+  both with a `TrustChainException`. The trust chain resolver leaves out such a
+  chain, and fails if it finds no other. A naming constraint compares the host of
+  an identifier, so an identifier whose host is not a fully qualified domain name,
+  such as an IP address or `localhost`, does not satisfy any;
+- for an entity type which an `allowed_entity_types` leaves out,
+  `getResolvedMetadata()` returns null, as for one the leaf does not have.
+
+A subordinate statement whose `constraints` are not syntactically correct is
+refused with a `JwsException`, and so is an entity configuration which has the
+claim. That includes a `max_path_length` which is not an integer, a name which is
+a URL, an IP address, a wildcard or a host without a domain instead of a fully
+qualified domain name with or without a leading period, and an
+`allowed_entity_types` listing `federation_entity`, which the specification does
+not allow there. Parameters the specification does not define are ignored.
+
 ### The metadata of a public JWK has to be of the type it is defined with
 
 `Helpers\Jwk::enforcePublicKey()` looked only at the names of a key's metadata

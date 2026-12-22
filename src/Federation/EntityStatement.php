@@ -4,21 +4,27 @@ declare(strict_types=1);
 
 namespace SimpleSAML\OpenID\Federation;
 
+use JsonException;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\EntityTypesEnum;
 use SimpleSAML\OpenID\Codebooks\JwtTypesEnum;
 use SimpleSAML\OpenID\Exceptions\EntityStatementException;
+use SimpleSAML\OpenID\Federation\Claims\ConstraintsClaimValue;
 use SimpleSAML\OpenID\Federation\Claims\TrustMarkIssuersClaimBag;
 use SimpleSAML\OpenID\Federation\Claims\TrustMarkOwnersClaimBag;
 use SimpleSAML\OpenID\Federation\Claims\TrustMarksClaimBag;
 use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\ValueAbstracts\JwksClaim;
+use stdClass;
 
 /**
  * @see \SimpleSAML\Test\OpenID\Federation\EntityStatementTest
  */
 class EntityStatement extends ParsedJws
 {
+    protected ?ConstraintsClaimValue $constraints = null;
+
+
     /**
      * @return non-empty-string
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
@@ -216,6 +222,46 @@ class EntityStatement extends ParsedJws
         }
 
         return $metadataPolicy;
+    }
+
+
+    /**
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     * @throws \SimpleSAML\OpenID\Exceptions\EntityStatementException
+     * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
+     */
+    public function getConstraints(): ?ConstraintsClaimValue
+    {
+        if ($this->constraints instanceof ConstraintsClaimValue) {
+            return $this->constraints;
+        }
+
+        // constraints
+        // OPTIONAL. JSON object that defines Trust Chain constraints.
+        if (is_null($this->getPayloadClaim(ClaimsEnum::Constraints->value))) {
+            return null;
+        }
+
+        // Only Subordinate Statements MAY include this claim.
+        if ($this->isConfiguration()) {
+            throw new EntityStatementException('Constraints claim encountered in configuration statement.');
+        }
+
+        // The payload as an array does not tell {} from [], which is the difference between a constraints claim, or an
+        // allowed_entity_types, which is syntactically correct and one which is not.
+        try {
+            $payload = $this->helpers->json()->decodeToObjects((string)$this->jwsDecorator->jws()->getPayload());
+        } catch (JsonException $jsonException) {
+            throw new EntityStatementException(
+                'Unable to decode the constraints claim.',
+                $jsonException->getCode(),
+                $jsonException,
+            );
+        }
+
+        return $this->constraints = $this->claimFactory->forFederation()->buildConstraintsClaimValueFrom(
+            $payload instanceof stdClass ? ($payload->{ClaimsEnum::Constraints->value} ?? null) : null,
+        );
     }
 
 
@@ -496,6 +542,7 @@ class EntityStatement extends ParsedJws
             $this->getTrustAnchorHints(...),
             $this->getMetadata(...),
             $this->getMetadataPolicy(...),
+            $this->getConstraints(...),
             $this->getTrustMarks(...),
             $this->getTrustMarkOwners(...),
             $this->getTrustMarkIssuers(...),

@@ -159,6 +159,23 @@ if (is_null($metadata)) {
 If getting metadata results in an exception, the metadata is considered invalid
 and is to be discarded.
 
+### Trust Chain constraints
+
+A Trust Anchor or an Intermediate can set constraints on the entities below it,
+in the `constraints` claim of a subordinate statement (OpenID Federation 1.0,
+section 6.2). They are enforced when a trust chain is built:
+
+- `max_path_length` and `naming_constraints`: a chain which breaks one of them is
+  refused with a `TrustChainException`. The Trust Chain Resolver leaves such a
+  chain out, and goes on with the others it has found.
+- `allowed_entity_types`: the chain stays valid, but the metadata of an entity
+  type which is not allowed is removed, so `getResolvedMetadata()` returns null
+  for it. `federation_entity` is always allowed.
+
+Use `getResolvedMetadata()` to tell which entity types a leaf has. The metadata
+in its own entity configuration, `getResolvedLeaf()->getMetadata()`, is what the
+leaf says of itself, before any constraint or policy.
+
 ## Additional Verification of Signatures
 
 The whole trust chain (each entity statement) has been verified using public

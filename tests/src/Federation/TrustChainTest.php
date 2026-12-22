@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\Federation;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Codebooks\EntityTypesEnum;
@@ -12,6 +13,8 @@ use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\EntityStatementException;
 use SimpleSAML\OpenID\Exceptions\JwsException;
 use SimpleSAML\OpenID\Exceptions\TrustChainException;
+use SimpleSAML\OpenID\Federation\Claims\ConstraintsClaimValue;
+use SimpleSAML\OpenID\Federation\Claims\NamingConstraintsClaimValue;
 use SimpleSAML\OpenID\Federation\EntityStatement;
 use SimpleSAML\OpenID\Federation\MetadataPolicyApplicator;
 use SimpleSAML\OpenID\Federation\MetadataPolicyResolver;
@@ -20,6 +23,8 @@ use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\ValueAbstracts\JwksClaim;
 
 #[CoversClass(TrustChain::class)]
+#[UsesClass(ConstraintsClaimValue::class)]
+#[UsesClass(NamingConstraintsClaimValue::class)]
 final class TrustChainTest extends TestCase
 {
     /**
@@ -524,5 +529,68 @@ final class TrustChainTest extends TestCase
         $sut = $this->sut();
         $sut->addLeaf($this->leafMock);
         $sut->addTrustAnchor($this->trustAnchorMock);
+    }
+
+
+    public function testThrowsForMoreIntermediatesThanAllowed(): void
+    {
+        $this->subordinateMock->method('getIssuer')->willReturn('https://i1.example.com/');
+        $trustAnchorStatementMock = $this->createMock(EntityStatement::class);
+        $trustAnchorStatementMock->method('getExpirationTime')->willReturn($this->expirationTime);
+        $trustAnchorStatementMock->method('getSubject')->willReturn('https://i1.example.com/');
+        $trustAnchorStatementMock->method('getIssuer')->willReturn('https://ta.example.com/');
+        $trustAnchorStatementMock->method('getConstraints')->willReturn(new ConstraintsClaimValue(0));
+
+        $sut = $this->sut();
+        $sut->addLeaf($this->leafMock);
+        $sut->addSubordinate($this->subordinateMock);
+
+        $this->expectException(TrustChainException::class);
+        $this->expectExceptionMessage('1 Intermediate Entities below https://ta.example.com/, which allows at most 0');
+
+        $sut->addSubordinate($trustAnchorStatementMock);
+    }
+
+
+    public function testThrowsForEntityIdentifierOutsideTheNamingConstraints(): void
+    {
+        $this->leafMock->method('getIssuer')->willReturn('https://leaf.example.org/');
+        $this->leafMock->method('getSubject')->willReturn('https://leaf.example.org/');
+        $this->subordinateMock->method('getSubject')->willReturn('https://leaf.example.org/');
+        $this->subordinateMock->method('getIssuer')->willReturn('https://ta.example.com/');
+        $this->subordinateMock->method('getConstraints')->willReturn(
+            new ConstraintsClaimValue(namingConstraints: new NamingConstraintsClaimValue(['.example.com'])),
+        );
+
+        $sut = $this->sut();
+        $sut->addLeaf($this->leafMock);
+
+        $this->expectException(TrustChainException::class);
+        $this->expectExceptionMessage('https://leaf.example.org/ is not allowed by the naming constraints');
+
+        $sut->addSubordinate($this->subordinateMock);
+    }
+
+
+    public function testResolvesNoMetadataForAnEntityTypeWhichIsNotAllowed(): void
+    {
+        $this->leafMock->method('getMetadata')->willReturn([
+            'openid_relying_party' => ['client_name' => 'Leaf'],
+            'openid_provider' => ['issuer' => 'https://leaf.example.org/'],
+        ]);
+        $this->subordinateMock->method('getConstraints')->willReturn(
+            new ConstraintsClaimValue(allowedEntityTypes: ['openid_relying_party']),
+        );
+
+        $sut = $this->sut();
+        $sut->addLeaf($this->leafMock);
+        $sut->addSubordinate($this->subordinateMock);
+        $sut->addTrustAnchor($this->trustAnchorMock);
+
+        $this->assertSame(
+            ['client_name' => 'Leaf'],
+            $sut->getResolvedMetadata(EntityTypesEnum::OpenIdRelyingParty),
+        );
+        $this->assertNull($sut->getResolvedMetadata(EntityTypesEnum::OpenIdProvider));
     }
 }

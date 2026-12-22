@@ -14,6 +14,7 @@ use SimpleSAML\OpenID\Algorithms\SignatureAlgorithmEnum;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\JwsException;
 use SimpleSAML\OpenID\Factories\ClaimFactory;
+use SimpleSAML\OpenID\Federation\Claims\ConstraintsClaimValue;
 use SimpleSAML\OpenID\Federation\EntityStatement;
 use SimpleSAML\OpenID\Federation\Factories\FederationClaimFactory;
 use SimpleSAML\OpenID\Helpers;
@@ -24,6 +25,7 @@ use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 
 #[CoversClass(EntityStatement::class)]
+#[UsesClass(ConstraintsClaimValue::class)]
 #[UsesClass(ParsedJws::class)]
 #[UsesClass(SignatureAlgorithmEnum::class)]
 final class EntityStatementTest extends TestCase
@@ -628,5 +630,72 @@ final class EntityStatementTest extends TestCase
         $this->expectExceptionMessage('configuration');
 
         $this->sut()->getMetadataPolicy();
+    }
+
+
+    public function testConstraintsAreOptional(): void
+    {
+        $this->signatureMock->method('getProtectedHeader')->willReturn($this->sampleHeader);
+        $this->jsonHelperMock->method('decode')->willReturn($this->validPayload);
+
+        $this->assertNull($this->sut()->getConstraints());
+    }
+
+
+    public function testConstraintsAreBuiltUsingFactory(): void
+    {
+        $payload = $this->validPayload;
+        $payload['sub'] = 'something-else';
+        unset($payload['authority_hints']);
+        unset($payload['trust_marks']);
+        $payload['constraints'] = ['max_path_length' => 1];
+
+        $this->signatureMock->method('getProtectedHeader')->willReturn($this->sampleHeader);
+        $this->jsonHelperMock->method('decode')->willReturn($payload);
+
+        $constraints = (object)['max_path_length' => 1];
+        $this->jsonHelperMock->method('decodeToObjects')->willReturn((object)['constraints' => $constraints]);
+
+        $constraintsClaimValue = new ConstraintsClaimValue(1);
+        // Once, however often they are asked for.
+        $this->federationClaimFactoryMock->expects($this->once())->method('buildConstraintsClaimValueFrom')
+            ->with($constraints)
+            ->willReturn($constraintsClaimValue);
+
+        $this->assertSame($constraintsClaimValue, $this->sut()->getConstraints());
+    }
+
+
+    public function testThrowsIfConstraintsCanNotBeDecoded(): void
+    {
+        $payload = $this->validPayload;
+        $payload['sub'] = 'something-else';
+        unset($payload['authority_hints']);
+        unset($payload['trust_marks']);
+        $payload['constraints'] = ['max_path_length' => 1];
+
+        $this->signatureMock->method('getProtectedHeader')->willReturn($this->sampleHeader);
+        $this->jsonHelperMock->method('decode')->willReturn($payload);
+        $this->jsonHelperMock->method('decodeToObjects')->willThrowException(new \JsonException('Error'));
+
+        $this->expectException(JwsException::class);
+        $this->expectExceptionMessage('Unable to decode the constraints claim');
+
+        $this->sut();
+    }
+
+
+    public function testThrowsIfConstraintsAreSetInConfigurationStatement(): void
+    {
+        $payload = $this->validPayload;
+        $payload['constraints'] = ['max_path_length' => 1];
+
+        $this->signatureMock->method('getProtectedHeader')->willReturn($this->sampleHeader);
+        $this->jsonHelperMock->method('decode')->willReturn($payload);
+
+        $this->expectException(JwsException::class);
+        $this->expectExceptionMessage('Constraints claim encountered in configuration statement');
+
+        $this->sut();
     }
 }

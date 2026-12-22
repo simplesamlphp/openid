@@ -192,6 +192,7 @@ class TrustChain implements JsonSerializable
         $this->validateIsNotResolved();
         $this->validateIsNotEmpty();
         $this->validateSubordinateStatement($entityStatement);
+        $this->validateConstraints($entityStatement);
 
         $this->entities[] = $entityStatement;
         $this->updateExpirationTime($entityStatement);
@@ -373,6 +374,71 @@ class TrustChain implements JsonSerializable
 
 
     /**
+     * Holds what is below the issuer of the Subordinate Statement being added to the statement's constraints on path
+     * length and names (OpenID Federation 1.0 section 6.2). The chain is built from its subject up, so everything the
+     * constraints apply to is there: the Entities stated so far, and the subject of the statement, who issued the one
+     * before it. The issuer sets the constraints and is not held to them. The constraint on Entity Types does not make
+     * a chain invalid, see resolveMetadataFor().
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     * @throws \SimpleSAML\OpenID\Exceptions\TrustChainException
+     */
+    protected function validateConstraints(EntityStatement $entityStatement): void
+    {
+        $constraints = $entityStatement->getConstraints();
+
+        if (is_null($constraints)) {
+            return;
+        }
+
+        // The configuration of the Trust Chain subject and the statement about it come first, and each further one
+        // adds an Intermediate between the subject and the issuer.
+        $numberOfIntermediates = count($this->entities) - 1;
+
+        if (!$constraints->allowsPathLength($numberOfIntermediates)) {
+            throw new TrustChainException(sprintf(
+                'Trust Chain has %d Intermediate Entities below %s, which allows at most %d.',
+                $numberOfIntermediates,
+                $entityStatement->getIssuer(),
+                (int)$constraints->getMaxPathLength(),
+            ));
+        }
+
+        foreach ([...$this->entities, $entityStatement] as $subordinateStatement) {
+            if (!$constraints->allowsEntityIdentifier($subordinateStatement->getSubject())) {
+                throw new TrustChainException(sprintf(
+                    'Entity Identifier %s is not allowed by the naming constraints of %s.',
+                    $subordinateStatement->getSubject(),
+                    $entityStatement->getIssuer(),
+                ));
+            }
+        }
+    }
+
+
+    /**
+     * Whether the constraints of every Subordinate Statement in the chain allow the subject to have the Entity Type.
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     */
+    protected function isEntityTypeAllowed(EntityTypesEnum $entityTypeEnum): bool
+    {
+        foreach ($this->entities as $entityStatement) {
+            // Only Subordinate Statements have constraints.
+            if ($entityStatement->isConfiguration()) {
+                continue;
+            }
+
+            if ($entityStatement->getConstraints()?->allowsEntityType($entityTypeEnum) === false) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+
+    /**
      * The statement added last must be issued by the subject of the statement being added, and verify with the keys
      * the latter carries for its subject.
      *
@@ -473,6 +539,15 @@ class TrustChain implements JsonSerializable
             (!isset($leafMetadata[$entityTypeEnum->value])) || // If no metadata for given entity type
             (!is_array($leafMetadata[$entityTypeEnum->value])) // Unexpected value
         ) {
+            $this->resolvedMetadata[$entityTypeEnum->value] = null;
+            return;
+        }
+
+        // Entity Types which are not listed in an allowed_entity_types constraint are removed from the metadata of the
+        // subject. This is to be done after the Immediate Superior's metadata is applied, and before the metadata
+        // policies are, which makes no difference to a type which is removed as a whole. The policies are resolved by
+        // now, since an error in them makes the Trust Chain invalid (section 6.1.4), whichever types are removed.
+        if (!$this->isEntityTypeAllowed($entityTypeEnum)) {
             $this->resolvedMetadata[$entityTypeEnum->value] = null;
             return;
         }
