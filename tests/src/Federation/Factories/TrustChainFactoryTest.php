@@ -158,6 +158,106 @@ final class TrustChainFactoryTest extends TestCase
     }
 
 
+    /**
+     * @return array{\SimpleSAML\OpenID\Federation\EntityStatement&\PHPUnit\Framework\MockObject\MockObject,
+     *     \SimpleSAML\OpenID\Federation\EntityStatement&\PHPUnit\Framework\MockObject\MockObject,
+     *     \SimpleSAML\OpenID\Federation\EntityStatement&\PHPUnit\Framework\MockObject\MockObject}
+     */
+    protected function chainEndingIn(string $trustAnchorId): array
+    {
+        $statements = [];
+
+        foreach ([['l', 'l'], [$trustAnchorId, 'l'], [$trustAnchorId, $trustAnchorId]] as [$issuer, $subject]) {
+            $statement = $this->createMock(EntityStatement::class);
+            $statement->method('getIssuer')->willReturn($issuer);
+            $statement->method('getSubject')->willReturn($subject);
+            $statement->method('isConfiguration')->willReturn($issuer === $subject);
+            $statement->method('getExpirationTime')->willReturn(time() + 60);
+            $statements[] = $statement;
+        }
+
+        return $statements;
+    }
+
+
+    public function testVerifiesTheTrustAnchorWithTheGivenKeys(): void
+    {
+        $trustAnchorJwks = ['keys' => [['kid' => 'known']]];
+        $statements = $this->chainEndingIn('t');
+        $verifiedWith = [];
+        foreach ($statements as $index => $statement) {
+            $statement->method('verifyWithKeySet')->willReturnCallback(
+                function (?array $jwks = null) use (&$verifiedWith, $index): void {
+                    $verifiedWith[$index][] = $jwks;
+                },
+            );
+        }
+
+        $this->entityStatementFactoryMock->expects($this->exactly(3))
+            ->method('fromToken')
+            ->willReturnOnConsecutiveCalls(...$statements);
+
+        $trustChain = $this->sut()->fromTokensForTrustAnchor('t', $trustAnchorJwks, 'token', 'token2', 'token3');
+
+        $this->assertSame($statements[2], $trustChain->getResolvedTrustAnchor());
+        // Its configuration with its own keys, as any configuration in a chain, and with the known ones.
+        $this->assertSame([null, $trustAnchorJwks], $verifiedWith[2]);
+        // The statement it made with the keys in its configuration, none in this test, and with the known ones.
+        $this->assertSame([[], $trustAnchorJwks], $verifiedWith[1]);
+        $this->assertNotContains($trustAnchorJwks, $verifiedWith[0]);
+    }
+
+
+    public function testCanBuildTheChainOfTheTrustAnchorItself(): void
+    {
+        $trustAnchorJwks = ['keys' => [['kid' => 'known']]];
+        $trustAnchor = $this->chainEndingIn('t')[2];
+        $trustAnchor->expects($this->exactly(2))->method('verifyWithKeySet');
+        $this->entityStatementFactoryMock->expects($this->once())->method('fromToken')->with('token')
+            ->willReturn($trustAnchor);
+
+        // As from a JSON object, whose keys are not to be taken for parameter names.
+        $trustChain = $this->sut()->fromTokensForTrustAnchor('t', $trustAnchorJwks, ...['key' => 'token']);
+
+        $this->assertSame($trustAnchor, $trustChain->getResolvedLeaf());
+        $this->assertSame(1, $trustChain->getResolvedLength());
+    }
+
+
+    public function testRefusesAChainWhichComesBackToAnEntity(): void
+    {
+        [$leaf, $aboutLeaf, $trustAnchor] = $this->chainEndingIn('t');
+        // The Trust Anchor about the leaf, the leaf about the Trust Anchor, and the Trust Anchor about the leaf again.
+        $aboutTrustAnchor = $this->createMock(EntityStatement::class);
+        $aboutTrustAnchor->method('getIssuer')->willReturn('l');
+        $aboutTrustAnchor->method('getSubject')->willReturn('t');
+        $aboutTrustAnchor->method('isConfiguration')->willReturn(false);
+        $aboutTrustAnchor->method('getExpirationTime')->willReturn(time() + 60);
+
+        $this->expectException(TrustChainException::class);
+        $this->expectExceptionMessage('loop');
+
+        $this->sut()->fromStatementsForTrustAnchor(
+            't',
+            ['keys' => []],
+            $leaf,
+            $aboutLeaf,
+            $aboutTrustAnchor,
+            $aboutLeaf,
+            $trustAnchor,
+        );
+    }
+
+
+    public function testRefusesAChainOfAnotherTrustAnchor(): void
+    {
+        $this->expectException(TrustChainException::class);
+        $this->expectExceptionMessage('ends in other, not in t');
+
+        $this->sut()->fromStatementsForTrustAnchor('t', ['keys' => []], ...$this->chainEndingIn('other'));
+    }
+
+
     public function testCanBuildForTrustAnchor(): void
     {
         $expirationTime = time() + 60;

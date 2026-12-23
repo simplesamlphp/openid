@@ -213,6 +213,54 @@ try {
 
 ```
 
+## Trust Chains Received From Another Party
+
+Another party can hand you a trust chain, for example in the `trust_chain` header
+parameter of a request object (OpenID Federation 1.0, section 4.3). Build it with
+`fromTokensForTrustAnchor()`, which takes the entity ID of the Trust Anchor you
+trust, and its public keys (JWKS) you have acquired in some secure out-of-band way.
+A chain which ends in another Trust Anchor is refused with an exception, and so is
+one in which the configuration of the Trust Anchor, or its statement about the entity
+below it, is not signed with one of those keys. While the Trust Anchor rolls over its
+keys, give both the old and the new ones:
+
+```php
+
+// ...
+
+/** @var \SimpleSAML\OpenID\Federation $federationTools */
+/** @var array $trustAnchorJwks */
+/** @var string[] $trustChainTokens Entity statements, starting with the leaf configuration. */
+
+try {
+    $trustChain = $federationTools->trustChainFactory()->fromTokensForTrustAnchor(
+        'https://trust-anchor-id.example.org/',
+        $trustAnchorJwks,
+        ...$trustChainTokens,
+    );
+} catch (\Throwable $exception) {
+    $this->logger->error('Trust chain refused: ' . $exception->getMessage());
+    return;
+}
+
+// The chain is genuine, but is it about the entity you are dealing with?
+if ($trustChain->getResolvedLeaf()->getIssuer() !== $expectedEntityId) {
+    $this->logger->error('Trust chain is about another entity.');
+    return;
+}
+
+```
+
+The last statement has to be the entity configuration of the Trust Anchor. The
+sender may have left it out (section 4 allows that in some cases), and the chain is
+then refused. Fetch the configuration and add it to the end:
+`$federationTools->entityStatementFetcher()->fromCacheOrWellKnownEndpoint($trustAnchorId)->getToken()`.
+
+If you already have `EntityStatement` instances, use
+`fromStatementsForTrustAnchor()`. Do not use `fromTokens()` and `fromStatements()`
+alone for a received chain: they check that its statements fit each other, but not
+which Trust Anchor it ends in, so anyone can make up a chain they accept.
+
 ## Fetching Trust Marks
 
 Federation tools expose Trust Mark Fetcher, which you can use to dynamically
