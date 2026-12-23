@@ -882,6 +882,12 @@ final class CertificatePathValidatorTest extends TestCase
 
         foreach ($validator->created as [$directory, $directoryPermissions, $filePermissions]) {
             $this->assertSame($this->temporaryDirectory, dirname($directory));
+
+            // Windows has no such permissions: whatever mode is asked for, PHP reports 0777 for a directory there.
+            if (PHP_OS_FAMILY === 'Windows') {
+                continue;
+            }
+
             $this->assertSame(0700, $directoryPermissions);
             $this->assertSame(0600, $filePermissions);
         }
