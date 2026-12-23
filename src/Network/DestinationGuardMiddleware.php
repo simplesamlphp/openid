@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SimpleSAML\OpenID\Network;
 
 use GuzzleHttp\Promise\PromiseInterface;
-use GuzzleHttp\RequestOptions;
 use Psr\Http\Message\RequestInterface;
 use Psr\Log\LoggerInterface;
 use SimpleSAML\OpenID\Codebooks\AddressPinningModeEnum;
@@ -70,7 +69,7 @@ class DestinationGuardMiddleware
      */
     protected function assertRequestDoesNotOverrideTheDestination(array $options): void
     {
-        $curlOptions = $options[RequestOptions::CURL] ?? null;
+        $curlOptions = $options[AddressPinner::OPTION_CURL] ?? null;
 
         if (!is_array($curlOptions)) {
             return;

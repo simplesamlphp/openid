@@ -163,7 +163,7 @@ final class DestinationGuardMiddlewareTest extends TestCase
 
         return array_map(
             function (array $handledRequest) use ($resolveOption): string {
-                $curlOptions = $handledRequest[1][RequestOptions::CURL] ?? [];
+                $curlOptions = $handledRequest[1][AddressPinner::OPTION_CURL] ?? [];
 
                 return (is_array($curlOptions) && !is_null($resolveOption)) ?
                 implode(' ', (array)($curlOptions[$resolveOption] ?? [])) :
@@ -359,7 +359,7 @@ final class DestinationGuardMiddlewareTest extends TestCase
         $this->expectExceptionMessage('CURLOPT_FOLLOWLOCATION');
 
         $client->request('GET', 'https://first.example.org/start', [
-            RequestOptions::CURL => [CURLOPT_FOLLOWLOCATION => true],
+            AddressPinner::OPTION_CURL => [CURLOPT_FOLLOWLOCATION => true],
         ]);
     }
 
@@ -376,7 +376,7 @@ final class DestinationGuardMiddlewareTest extends TestCase
         $this->expectExceptionMessage('CURLOPT_URL');
 
         $client->request('GET', 'https://first.example.org/start', [
-            RequestOptions::CURL => [CURLOPT_URL => 'https://inward.example.org/'],
+            AddressPinner::OPTION_CURL => [CURLOPT_URL => 'https://inward.example.org/'],
         ]);
     }
 
@@ -393,7 +393,7 @@ final class DestinationGuardMiddlewareTest extends TestCase
         $client = $this->client($this->sut(), [new Response(200, [], 'ok')]);
 
         $response = $client->request('GET', 'https://first.example.org/start', [
-            RequestOptions::CURL => [CURLOPT_FOLLOWLOCATION => false, CURLOPT_TCP_NODELAY => true],
+            AddressPinner::OPTION_CURL => [CURLOPT_FOLLOWLOCATION => false, CURLOPT_TCP_NODELAY => true],
         ]);
 
         $this->assertSame(200, $response->getStatusCode());

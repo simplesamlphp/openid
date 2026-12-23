@@ -226,7 +226,7 @@ final class DestinationPolicyTest extends TestCase
         $this->expectException(DestinationPolicyException::class);
         $this->expectExceptionMessage('not a usable URI');
 
-        $this->sut()->validateUri('https://[not-an-address]/jwks');
+        $this->sut()->validateUri('https://example.org:99999/jwks');
     }
 
 

@@ -22,6 +22,11 @@ use GuzzleHttp\RequestOptions;
 class AddressPinner
 {
     /**
+     * Guzzle's request option for cURL options. Its own constant for it, RequestOptions::CURL, only exists since 7.12.
+     */
+    public const OPTION_CURL = 'curl';
+
+    /**
      * The libcurl release that first accepted several addresses in one CURLOPT_RESOLVE entry (7.59.0).
      * Older builds read the comma separated list as one malformed address and drop the entry with nothing
      * more than a notice, which would leave the request unpinned while the policy believed otherwise.
@@ -190,14 +195,14 @@ class AddressPinner
             return $options;
         }
 
-        $curlOptions = $options[RequestOptions::CURL] ?? [];
+        $curlOptions = $options[self::OPTION_CURL] ?? [];
         $curlOptions = is_array($curlOptions) ? $curlOptions : [];
 
         $existingEntries = $curlOptions[$resolveOption] ?? [];
         $existingEntries = is_array($existingEntries) ? array_values($existingEntries) : [];
 
         $curlOptions[$resolveOption] = array_merge($existingEntries, $resolveEntries);
-        $options[RequestOptions::CURL] = $curlOptions;
+        $options[self::OPTION_CURL] = $curlOptions;
 
         return $options;
     }
@@ -250,7 +255,7 @@ class AddressPinner
      */
     protected function hasRoutingOverride(array $options): bool
     {
-        $curlOptions = $options[RequestOptions::CURL] ?? null;
+        $curlOptions = $options[self::OPTION_CURL] ?? null;
 
         if (!is_array($curlOptions)) {
             return false;

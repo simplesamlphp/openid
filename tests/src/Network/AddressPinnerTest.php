@@ -149,7 +149,7 @@ final class AddressPinnerTest extends TestCase
         $this->assertStringContainsString(
             'decides the connection over the resolver cache',
             (string)$this->sut()->unsupportedReason(
-                [RequestOptions::CURL => [CURLOPT_PORT => 8443]],
+                [AddressPinner::OPTION_CURL => [CURLOPT_PORT => 8443]],
             ),
         );
     }
@@ -168,14 +168,16 @@ final class AddressPinnerTest extends TestCase
     public function testIsNotSupportedWhenACurlOptionOverridesTheRouting(): void
     {
         $this->assertFalse(
-            $this->sut()->isSupported([RequestOptions::CURL => [CURLOPT_CONNECT_TO => ['example.org::10.0.0.5:']]]),
+            $this->sut()->isSupported([
+                AddressPinner::OPTION_CURL => [CURLOPT_CONNECT_TO => ['example.org::10.0.0.5:']],
+            ]),
         );
         $this->assertFalse(
-            $this->sut()->isSupported([RequestOptions::CURL => [CURLOPT_PROXY => 'http://proxy.example:3128']]),
+            $this->sut()->isSupported([AddressPinner::OPTION_CURL => [CURLOPT_PROXY => 'http://proxy.example:3128']]),
         );
         // A pin names a host and a port, so a port set underneath the URI leaves it matching nothing.
-        $this->assertFalse($this->sut()->isSupported([RequestOptions::CURL => [CURLOPT_PORT => 8443]]));
-        $this->assertTrue($this->sut()->isSupported([RequestOptions::CURL => [CURLOPT_TCP_NODELAY => true]]));
+        $this->assertFalse($this->sut()->isSupported([AddressPinner::OPTION_CURL => [CURLOPT_PORT => 8443]]));
+        $this->assertTrue($this->sut()->isSupported([AddressPinner::OPTION_CURL => [CURLOPT_TCP_NODELAY => true]]));
     }
 
 
@@ -230,7 +232,7 @@ final class AddressPinnerTest extends TestCase
 
         $this->assertSame(
             ['example.org:443:93.184.216.34,93.184.216.35'],
-            $options[RequestOptions::CURL][CURLOPT_RESOLVE],
+            $options[AddressPinner::OPTION_CURL][CURLOPT_RESOLVE],
         );
     }
 
@@ -247,7 +249,7 @@ final class AddressPinnerTest extends TestCase
 
         $this->assertSame(
             ['example.org:443:[2001:db8::1],93.184.216.34'],
-            $options[RequestOptions::CURL][CURLOPT_RESOLVE],
+            $options[AddressPinner::OPTION_CURL][CURLOPT_RESOLVE],
         );
     }
 
@@ -266,7 +268,7 @@ final class AddressPinnerTest extends TestCase
 
         $this->assertSame(
             ['example.org.:443:93.184.216.34', 'example.org:443:93.184.216.34'],
-            $options[RequestOptions::CURL][CURLOPT_RESOLVE],
+            $options[AddressPinner::OPTION_CURL][CURLOPT_RESOLVE],
         );
     }
 
@@ -279,7 +281,7 @@ final class AddressPinnerTest extends TestCase
     {
         $options = $this->sut()->pin(
             [
-                RequestOptions::CURL => [
+                AddressPinner::OPTION_CURL => [
                     CURLOPT_RESOLVE => ['example.org:443:127.0.0.1'],
                     CURLOPT_TCP_NODELAY => true,
                 ],
@@ -289,9 +291,9 @@ final class AddressPinnerTest extends TestCase
 
         $this->assertSame(
             ['example.org:443:127.0.0.1', 'example.org:443:93.184.216.34'],
-            $options[RequestOptions::CURL][CURLOPT_RESOLVE],
+            $options[AddressPinner::OPTION_CURL][CURLOPT_RESOLVE],
         );
-        $this->assertTrue($options[RequestOptions::CURL][CURLOPT_TCP_NODELAY]);
+        $this->assertTrue($options[AddressPinner::OPTION_CURL][CURLOPT_TCP_NODELAY]);
     }
 
 
