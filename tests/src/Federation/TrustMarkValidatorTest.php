@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Psr\SimpleCache\CacheInterface;
 use SimpleSAML\OpenID\Codebooks\TrustMarkStatusEndpointUsagePolicyEnum;
 use SimpleSAML\OpenID\Codebooks\TrustMarkStatusEnum;
 use SimpleSAML\OpenID\Decorators\CacheDecorator;
@@ -33,6 +34,7 @@ use SimpleSAML\OpenID\Federation\TrustMarkStatusResponseFetcher;
 use SimpleSAML\OpenID\Federation\TrustMarkValidator;
 
 #[CoversClass(TrustMarkValidator::class)]
+#[UsesClass(CacheDecorator::class)]
 #[UsesClass(TrustMarkStatusEnum::class)]
 final class TrustMarkValidatorTest extends TestCase
 {
@@ -150,6 +152,7 @@ final class TrustMarkValidatorTest extends TestCase
         $this->cacheDecoratorMock->expects($this->once())->method('get')
             ->with(
                 null,
+                'openid.federation.trust-mark-validation',
                 'trustMarkType',
                 'leafEntityId',
                 'trustAnchorId',
@@ -171,6 +174,7 @@ final class TrustMarkValidatorTest extends TestCase
         $this->cacheDecoratorMock->expects($this->once())->method('get')
             ->with(
                 null,
+                'openid.federation.trust-mark-validation',
                 'trustMarkType',
                 'leafEntityId',
                 'trustAnchorId',
@@ -179,6 +183,24 @@ final class TrustMarkValidatorTest extends TestCase
 
         $this->assertFalse(
             $this->sut()->isValidationCachedFor(
+                'trustMarkType',
+                'leafEntityId',
+                'trustAnchorId',
+            ),
+        );
+    }
+
+
+    public function testDoesNotUseAValidationCachedByAReleaseWhichDidNotCheckTheTrustMarkIssuer(): void
+    {
+        $cache = $this->createMock(CacheInterface::class);
+        $entries = [CacheDecorator::keyFor('trustMarkType', 'leafEntityId', 'trustAnchorId') => 'trustMarkType'];
+        $cache->expects($this->once())->method('get')->willReturnCallback(
+            fn(string $key, mixed $default): mixed => $entries[$key] ?? $default,
+        );
+
+        $this->assertFalse(
+            $this->sut(cacheDecorator: new CacheDecorator($cache))->isValidationCachedFor(
                 'trustMarkType',
                 'leafEntityId',
                 'trustAnchorId',
@@ -212,6 +234,7 @@ final class TrustMarkValidatorTest extends TestCase
         $this->cacheDecoratorMock->expects($this->once())->method('get')
             ->with(
                 null,
+                'openid.federation.trust-mark-validation',
                 'trustMarkType',
                 'leafEntityId',
                 'trustAnchorId',
@@ -243,7 +266,14 @@ final class TrustMarkValidatorTest extends TestCase
         $this->trustChainResolverMock->expects($this->once())->method('for');
         $this->trustMarkMock->expects($this->once())->method('verifyWithKeySet');
         $this->cacheDecoratorMock->expects($this->once())->method('set')
-            ->with('trustMarkType');
+            ->with(
+                'trustMarkType',
+                $this->anything(),
+                'openid.federation.trust-mark-validation',
+                'trustMarkType',
+                'leafEntityId',
+                'trustAnchorId',
+            );
 
         $this->sut()->fromCacheOrDoForTrustMarkType(
             'trustMarkType',
@@ -318,6 +348,7 @@ final class TrustMarkValidatorTest extends TestCase
         $this->cacheDecoratorMock->expects($this->once())->method('get')
             ->with(
                 null,
+                'openid.federation.trust-mark-validation',
                 'trustMarkType',
                 'leafEntityId',
                 'trustAnchorId',
@@ -344,7 +375,14 @@ final class TrustMarkValidatorTest extends TestCase
         $this->trustChainResolverMock->expects($this->once())->method('for');
         $this->trustMarkMock->expects($this->once())->method('verifyWithKeySet');
         $this->cacheDecoratorMock->expects($this->once())->method('set')
-            ->with('trustMarkType');
+            ->with(
+                'trustMarkType',
+                $this->anything(),
+                'openid.federation.trust-mark-validation',
+                'trustMarkType',
+                'leafEntityId',
+                'trustAnchorId',
+            );
 
         $this->sut()->fromCacheOrDoForTrustMarksClaimValue(
             $this->trustMarksClaimValueMock,
@@ -379,6 +417,7 @@ final class TrustMarkValidatorTest extends TestCase
         $this->cacheDecoratorMock->expects($this->once())->method('get')
             ->with(
                 null,
+                'openid.federation.trust-mark-validation',
                 'trustMarkType',
                 'leafEntityId',
                 'trustAnchorId',
@@ -403,7 +442,14 @@ final class TrustMarkValidatorTest extends TestCase
         $this->trustChainResolverMock->expects($this->once())->method('for');
         $this->trustMarkMock->expects($this->once())->method('verifyWithKeySet');
         $this->cacheDecoratorMock->expects($this->once())->method('set')
-            ->with('trustMarkType');
+            ->with(
+                'trustMarkType',
+                $this->anything(),
+                'openid.federation.trust-mark-validation',
+                'trustMarkType',
+                'leafEntityId',
+                'trustAnchorId',
+            );
 
         $this->sut()->fromCacheOrDoForTrustMark(
             $this->trustMarkMock,
@@ -429,7 +475,14 @@ final class TrustMarkValidatorTest extends TestCase
         $this->trustChainResolverMock->expects($this->once())->method('for');
         $this->trustMarkMock->expects($this->once())->method('verifyWithKeySet');
         $this->cacheDecoratorMock->expects($this->once())->method('set')
-            ->with('trustMarkType');
+            ->with(
+                'trustMarkType',
+                $this->anything(),
+                'openid.federation.trust-mark-validation',
+                'trustMarkType',
+                'leafEntityId',
+                'trustAnchorId',
+            );
 
         $this->sut()->doForTrustMark(
             $this->trustMarkMock,

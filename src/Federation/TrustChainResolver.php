@@ -8,6 +8,7 @@ use Psr\Log\LoggerInterface;
 use SimpleSAML\OpenID\Codebooks\WellKnownEnum;
 use SimpleSAML\OpenID\Decorators\CacheDecorator;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
+use SimpleSAML\OpenID\Exceptions\EntityStatementException;
 use SimpleSAML\OpenID\Exceptions\TrustChainException;
 use SimpleSAML\OpenID\Exceptions\TrustChainResolutionBudgetException;
 use SimpleSAML\OpenID\Federation\Factories\TrustChainBagFactory;
@@ -19,6 +20,13 @@ use Throwable;
  */
 class TrustChainResolver
 {
+    /**
+     * First element of the key of every cached Trust Chain. Releases which didn't check that a chain is about the
+     * Entity it was resolved for had no such element, so what they left in a cache is not used.
+     */
+    protected const CACHE_KEY_PREFIX = 'openid.federation.trust-chain';
+
+
     protected int $maxTrustChainDepth;
 
     protected int $maxAuthorityHints;
@@ -272,6 +280,7 @@ class TrustChainResolver
                 'Fetched entity configuration statement.',
                 [...$debugStartInfo, 'entityConfigPayload' => $entityConfig->getPayload(),],
             );
+            $this->enforceStatement($entityConfig, $entityId, $entityId);
         } catch (Throwable $throwable) {
             $this->logger?->error(
                 'Unable to fetch entity configuration statement, error was: ' . $throwable->getMessage(),
@@ -395,13 +404,25 @@ class TrustChainResolver
             $this->logger?->debug('Checking if the trust chain exists in cache.', $debugCacheQueryInfo);
             try {
                 /** @var ?string[] $tokens */
-                $tokens = $this->cacheDecorator?->get(null, $entityId, $validTrustAnchorId);
+                $tokens = $this->cacheDecorator?->get(
+                    null,
+                    self::CACHE_KEY_PREFIX,
+                    $entityId,
+                    $validTrustAnchorId,
+                );
                 if (is_array($tokens)) {
                     $this->logger?->debug(
                         'Found trust chain tokens in cache, using it to build trust chain.',
                         [...$debugCacheQueryInfo, 'tokens' => $tokens],
                     );
-                    $resolvedChains[] = $this->trustChainFactory->fromTokens(...$tokens);
+                    $trustChain = $this->trustChainFactory->fromTokens(...$tokens);
+                    $this->enforceStatement($trustChain->getResolvedLeaf(), $entityId, $entityId);
+                    $this->enforceStatement(
+                        $trustChain->getResolvedTrustAnchor(),
+                        $validTrustAnchorId,
+                        $validTrustAnchorId,
+                    );
+                    $resolvedChains[] = $trustChain;
                     // Unset it as valid trust anchor ID so that it is not taken into account at regular resolving.
                     unset($validTrustAnchorIds[$index]);
                     continue;
@@ -460,14 +481,13 @@ class TrustChainResolver
                                 // We have moved on from the first configuration entity in the chain, so we need to
                                 // start populating subordinate statements.
                                 $this->consumeResolutionBudget($debugConfigChainResolveInfo);
-                                array_unshift(
-                                    $currenChainElements,
-                                    $this->entityStatementFetcher->fromCacheOrFetchEndpoint(
-                                        $id,
-                                        $previousEntity,
-                                        $this->resolutionDeadline(),
-                                    ),
+                                $subordinateStatement = $this->entityStatementFetcher->fromCacheOrFetchEndpoint(
+                                    $id,
+                                    $previousEntity,
+                                    $this->resolutionDeadline(),
                                 );
+                                $this->enforceStatement($subordinateStatement, $id, $previousEntity->getIssuer());
+                                array_unshift($currenChainElements, $subordinateStatement);
                             }
 
                             // We need to add leaf entity configuration statement as the last item in the trust chain.
@@ -551,6 +571,29 @@ class TrustChainResolver
     }
 
 
+    /**
+     * Enforces that a statement is about the Entity it was fetched for, and from the one it was fetched from. That an
+     * Entity Configuration comes from the Entity's own well-known location is what ties the Entity Identifier to the
+     * keys in it. A Trust Chain only shows that its statements fit each other, so an Entity which answers in the name
+     * of another, with an Intermediate which plays along, makes a valid chain about that other Entity.
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\EntityStatementException
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     */
+    protected function enforceStatement(EntityStatement $entityStatement, string $subject, string $issuer): void
+    {
+        if ($entityStatement->getSubject() !== $subject || $entityStatement->getIssuer() !== $issuer) {
+            throw new EntityStatementException(sprintf(
+                'Expected a statement about %s issued by %s, got one about %s issued by %s.',
+                $subject,
+                $issuer,
+                $entityStatement->getSubject(),
+                $entityStatement->getIssuer(),
+            ));
+        }
+    }
+
+
     public function getMaxTrustChainDepth(): int
     {
         return $this->maxTrustChainDepth;
@@ -588,6 +631,7 @@ class TrustChainResolver
             $this->maxCacheDurationDecorator->lowestInSecondsComparedToExpirationTime(
                 $trustChain->getResolvedExpirationTime(),
             ),
+            self::CACHE_KEY_PREFIX,
             $trustChain->getResolvedLeaf()->getIssuer(),
             $trustChain->getResolvedTrustAnchor()->getIssuer(),
         );

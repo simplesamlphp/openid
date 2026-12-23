@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\Federation;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Psr\SimpleCache\CacheInterface;
 use SimpleSAML\OpenID\Decorators\CacheDecorator;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\TrustChainException;
@@ -16,9 +19,11 @@ use SimpleSAML\OpenID\Federation\EntityStatement;
 use SimpleSAML\OpenID\Federation\EntityStatementFetcher;
 use SimpleSAML\OpenID\Federation\Factories\TrustChainBagFactory;
 use SimpleSAML\OpenID\Federation\Factories\TrustChainFactory;
+use SimpleSAML\OpenID\Federation\TrustChain;
 use SimpleSAML\OpenID\Federation\TrustChainResolver;
 
 #[CoversClass(TrustChainResolver::class)]
+#[UsesClass(CacheDecorator::class)]
 final class TrustChainResolverTest extends TestCase
 {
     protected MockObject $entityStatementFetcherMock;
@@ -75,6 +80,59 @@ final class TrustChainResolverTest extends TestCase
             'i' => $this->intermediateEntityConfigurationMock,
             't' => $this->trustAnchorEntityConfigurationMock,
         ];
+
+        foreach ($this->configChainSample as $entityId => $entityConfigurationMock) {
+            $entityConfigurationMock->method('getIssuer')->willReturn($entityId);
+            $entityConfigurationMock->method('getSubject')->willReturn($entityId);
+        }
+
+        $this->entityStatementFetcherMock
+            ->method('fromCacheOrFetchEndpoint')
+            ->willReturnCallback(fn(string $subjectId, EntityStatement $issuerConfiguration): EntityStatement =>
+                $this->statement($issuerConfiguration->getIssuer(), $subjectId));
+    }
+
+
+    protected function statement(string $issuer, string $subject): EntityStatement
+    {
+        $statement = $this->createStub(EntityStatement::class);
+        $statement->method('getIssuer')->willReturn($issuer);
+        $statement->method('getSubject')->willReturn($subject);
+
+        return $statement;
+    }
+
+
+    protected function trustChain(string $leaf, string $trustAnchor): TrustChain
+    {
+        $trustChain = $this->createStub(TrustChain::class);
+        $trustChain->method('getResolvedLeaf')->willReturn($this->statement($leaf, $leaf));
+        $trustChain->method('getResolvedTrustAnchor')->willReturn($this->statement($trustAnchor, $trustAnchor));
+        $trustChain->method('jsonSerialize')->willReturn(['token']);
+
+        return $trustChain;
+    }
+
+
+    /**
+     * @param array<string,mixed> $entries
+     */
+    protected function cacheDecorator(array $entries = []): CacheDecorator
+    {
+        $cache = $this->createStub(CacheInterface::class);
+        $cache->method('get')->willReturnCallback(
+            function (string $key, mixed $default) use (&$entries): mixed {
+                return $entries[$key] ?? $default;
+            },
+        );
+        $cache->method('set')->willReturnCallback(
+            function (string $key, mixed $value) use (&$entries): bool {
+                $entries[$key] = $value;
+                return true;
+            },
+        );
+
+        return new CacheDecorator($cache);
     }
 
 
@@ -329,19 +387,130 @@ final class TrustChainResolverTest extends TestCase
         $this->cacheDecoratorMock
             ->expects($this->once())
             ->method('get')
-            ->with(null, 'l', 't')
+            ->with(null, 'openid.federation.trust-chain', 'l', 't')
             ->willReturn(['token']);
 
         $this->trustChainFactoryMock
             ->expects($this->once())
             ->method('fromTokens')
-            ->with('token');
+            ->with('token')
+            ->willReturn($this->trustChain('l', 't'));
 
         $this->entityStatementFetcherMock
             ->expects($this->never())
             ->method('fromCacheOrWellKnownEndpoint');
 
         $this->sut()->for('l', ['t']);
+    }
+
+
+    public function testUsesTheTrustChainItCached(): void
+    {
+        $this->prepareFullConfigChainSample();
+        $sut = $this->sut(cacheDecorator: $this->cacheDecorator());
+
+        $this->trustChainFactoryMock->expects($this->once())->method('fromStatements')
+            ->willReturn($this->trustChain('l', 't'));
+        $this->trustChainFactoryMock->expects($this->once())->method('fromTokens')->with('token')
+            ->willReturn($this->trustChain('l', 't'));
+
+        $sut->for('l', ['t']);
+        $sut->for('l', ['t']);
+    }
+
+
+    public function testDoesNotUseATrustChainCachedByAReleaseWhichDidNotCheckItsSubject(): void
+    {
+        // Such a release resolved a chain for one Entity, and cached it under the name of the one the chain is about.
+        $cacheDecorator = $this->cacheDecorator([CacheDecorator::keyFor('l', 't') => ['token']]);
+        $this->prepareFullConfigChainSample();
+
+        $this->trustChainFactoryMock->expects($this->never())->method('fromTokens');
+        $this->trustChainFactoryMock->expects($this->once())->method('fromStatements')
+            ->willReturn($this->trustChain('l', 't'));
+
+        $this->sut(cacheDecorator: $cacheDecorator)->for('l', ['t']);
+    }
+
+
+    /**
+     * @return \Iterator<string, array{string, string}>
+     */
+    public static function otherCachedTrustChainProvider(): \Iterator
+    {
+        yield 'about another leaf' => ['other', 't'];
+        yield 'of another Trust Anchor' => ['l', 'other'];
+    }
+
+
+    #[DataProvider('otherCachedTrustChainProvider')]
+    public function testDoesNotUseACachedTrustChainOtherThanTheOneAskedFor(string $leaf, string $trustAnchor): void
+    {
+        $this->cacheDecoratorMock->method('get')->willReturn(['token']);
+        $this->trustChainFactoryMock->method('fromTokens')->willReturn($this->trustChain($leaf, $trustAnchor));
+        $this->prepareFullConfigChainSample();
+
+        $this->loggerMock->expects($this->once())->method('warning')->with($this->stringContains('Expected'));
+        // Resolved anew.
+        $this->trustChainFactoryMock->expects($this->once())->method('fromStatements');
+
+        $this->sut()->for('l', ['t']);
+    }
+
+
+    /**
+     * @return \Iterator<string, array{string, string}>
+     */
+    public static function otherConfigurationProvider(): \Iterator
+    {
+        yield 'the configuration of another Entity' => ['other', 'other'];
+        yield 'a statement about it which is not its own' => ['other', 'l'];
+        yield 'a statement of its own about another Entity' => ['l', 'other'];
+    }
+
+
+    #[DataProvider('otherConfigurationProvider')]
+    public function testRefusesAConfigurationOtherThanTheOneAskedFor(string $issuer, string $subject): void
+    {
+        $leafEntityConfiguration = $this->createMock(EntityStatement::class);
+        $leafEntityConfiguration->method('getIssuer')->willReturn($issuer);
+        $leafEntityConfiguration->method('getSubject')->willReturn($subject);
+        $leafEntityConfiguration->expects($this->never())->method('getAuthorityHints');
+        $this->configChainSample['l'] = $leafEntityConfiguration;
+        $this->prepareFullConfigChainSample();
+
+        $this->assertSame([], $this->sut()->getConfigurationChains('l', ['t']));
+    }
+
+
+    /**
+     * @return \Iterator<string, array{string, string}>
+     */
+    public static function otherSubordinateStatementProvider(): \Iterator
+    {
+        yield 'about another Entity' => ['i', 'other'];
+        yield 'of another issuer' => ['other', 'l'];
+    }
+
+
+    #[DataProvider('otherSubordinateStatementProvider')]
+    public function testRefusesASubordinateStatementOtherThanTheOneAskedFor(string $issuer, string $subject): void
+    {
+        $this->prepareFullConfigChainSample();
+        $entityStatementFetcherMock = $this->createMock(EntityStatementFetcher::class);
+        $entityStatementFetcherMock->method('fromCacheOrWellKnownEndpoint')
+            ->willReturnCallback(fn(string $entityId): EntityStatement => $this->configChainSample[$entityId]);
+        $entityStatementFetcherMock->method('fromCacheOrFetchEndpoint')->willReturnCallback(
+            fn(string $subjectId, EntityStatement $issuerConfiguration): EntityStatement => $subjectId === 'l' ?
+            $this->statement($issuer, $subject) :
+            $this->statement($issuerConfiguration->getIssuer(), $subjectId),
+        );
+
+        $this->trustChainFactoryMock->expects($this->never())->method('fromStatements');
+        $this->cacheDecoratorMock->expects($this->never())->method('set');
+        $this->expectException(TrustChainException::class);
+
+        $this->sut($entityStatementFetcherMock)->for('l', ['t']);
     }
 
 

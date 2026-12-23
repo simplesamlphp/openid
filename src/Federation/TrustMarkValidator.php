@@ -23,6 +23,13 @@ use Throwable;
 class TrustMarkValidator
 {
     /**
+     * First element of the key of every cached validation. Releases which could take the Trust Chain of another Entity
+     * for the one of the Trust Mark Issuer had no such element, so the validations they left in a cache are not used.
+     */
+    protected const CACHE_KEY_PREFIX = 'openid.federation.trust-mark-validation';
+
+
+    /**
      * // phpcs:ignore
      * @param \SimpleSAML\OpenID\Codebooks\TrustMarkStatusEndpointUsagePolicyEnum $defaultTrustMarkStatusEndpointUsagePolicyEnum Default
      * Trust Mark Status Endpoint Usage Policy to use when none is specified in a particular method. Defaults to
@@ -72,6 +79,7 @@ class TrustMarkValidator
         if (
             !is_null($cachedValue = $this->cacheDecorator->get(
                 null,
+                self::CACHE_KEY_PREFIX,
                 $trustMarkType,
                 $leafEntityId,
                 $trustAnchorId,
@@ -543,6 +551,7 @@ class TrustMarkValidator
                 $this->cacheDecorator->set(
                     $trustMark->getTrustMarkType(),
                     $cacheTtl,
+                    self::CACHE_KEY_PREFIX,
                     $trustMark->getTrustMarkType(),
                     $leafEntityConfiguration->getIssuer(),
                     $trustAnchorEntityConfiguration->getIssuer(),

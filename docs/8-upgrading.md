@@ -60,6 +60,28 @@ carries a key object, such as web-token's `JWK`, used to have it turned into an
 array, and is now refused. Give the array instead, for example
 `$jwk->toPublic()->all()`.
 
+### A resolved Trust Chain has to be about the entity asked for
+
+`Federation\TrustChainResolver` did not compare the statements it fetched with the
+entity it fetched them for. With the help of a dishonest Intermediate, an entity
+could answer in the name of another one, and the resulting trust chain, with its
+own keys and metadata, was returned and cached as the one of that other entity.
+
+The resolver now leaves out a path with an entity configuration which is not issued
+by, and about, the entity it was requested from, and a chain with a subordinate
+statement which has another subject or issuer than requested. Entity identifiers are
+compared exactly, as the specification requires (OpenID Federation 1.0, sections 3.2
+and 16): `https://entity.example.org` and `https://entity.example.org/` are different
+entities, although their configurations are at the same URL. Ask for an entity by the
+identifier it uses itself.
+
+Trust chains and Trust Mark validations which an earlier release left in the cache are
+not used: both are done anew. What your application stored itself from a resolved trust
+chain, such as the keys or metadata of a client, has to be replaced: resolve the entity
+again before you rely on it. The stored data does not show whether it is affected, since
+a chain from the cache could have the identifier of the right entity and the keys of
+another one.
+
 ### Trust Chain constraints are enforced
 
 The `constraints` claim of a subordinate statement (OpenID Federation 1.0,
