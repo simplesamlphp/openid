@@ -21,6 +21,7 @@ URLS=(
     "https://openid.net/specs/openid-connect-frontchannel-1_0.html"
     "https://openid.net/specs/openid-connect-backchannel-1_0.html"
     "https://openid.net/specs/openid-connect-4-identity-assurance-1_0.html"
+    "https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html"
     # W3C specifications
     "https://www.w3.org/TR/vc-data-model-2.0/"
     "https://www.w3.org/TR/vc-jose-cose/"
@@ -37,6 +38,14 @@ URLS=(
     "https://www.rfc-editor.org/rfc/rfc9068.html" # RFC 9068 JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens
     "https://openid.net/specs/oauth-v2-multiple-response-types-1_0.html" # OAuth 2.0 Multiple Response Type Encoding Practices
     "https://openid.net/specs/oauth-v2-form-post-response-mode-1_0.html" # OAuth 2.0 Form Post Response Mode
+    # CBOR and COSE specifications
+    "https://www.rfc-editor.org/rfc/rfc8610.html" # RFC 8610 Concise Data Definition Language (CDDL)
+    "https://www.rfc-editor.org/rfc/rfc8943.html" # RFC 8943 CBOR Tags for Date
+    "https://www.rfc-editor.org/rfc/rfc8949.html" # RFC 8949 Concise Binary Object Representation (CBOR)
+    "https://www.rfc-editor.org/rfc/rfc9052.html" # RFC 9052 COSE: Structures and Process
+    "https://www.rfc-editor.org/rfc/rfc9053.html" # RFC 9053 COSE: Initial Algorithms
+    "https://www.rfc-editor.org/rfc/rfc9360.html" # RFC 9360 COSE: Header Parameters for Carrying and Referencing X.509 Certificates
+    "https://www.rfc-editor.org/rfc/rfc9864.html" # RFC 9864 Fully-Specified Algorithms for JOSE and COSE
     # IETF specifications
     "https://drafts.oauth.net/draft-ietf-oauth-status-list/draft-ietf-oauth-status-list.html" # Token Status List (TSL) (DRAFT)
 )
