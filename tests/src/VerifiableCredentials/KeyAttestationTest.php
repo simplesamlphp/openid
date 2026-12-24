@@ -292,6 +292,34 @@ final class KeyAttestationTest extends TestCase
     }
 
 
+    /**
+     * Checking a key takes a while for an RSA one, and hasAttestedKey() is asked about key after key.
+     */
+    public function testChecksTheAttestedKeysOnce(): void
+    {
+        $jwkHelper = $this->createMock(Helpers\Jwk::class);
+        $jwkHelper->expects($this->exactly(2))->method('enforcePublicKey')->willReturnArgument(0);
+
+        $this->helpers = new class ($jwkHelper) extends Helpers {
+            public function __construct(private readonly Helpers\Jwk $jwkHelper)
+            {
+            }
+
+
+            public function jwk(): Helpers\Jwk
+            {
+                return $this->jwkHelper;
+            }
+        };
+        $this->samplePayload['attested_keys'] = [self::JWK, self::OTHER_JWK];
+
+        $sut = $this->sut();
+
+        $this->assertSame([self::JWK, self::OTHER_JWK], $sut->getAttestedKeys());
+        $this->assertSame([self::JWK, self::OTHER_JWK], $sut->getAttestedKeys());
+    }
+
+
     public function testAnAttestedKeyKeepsItsMetadata(): void
     {
         $key = ['kid' => 'key-1', 'use' => 'sig', 'alg' => 'ES256'] + self::JWK;

@@ -139,12 +139,31 @@ present, an `exp` which has not passed, `key_storage` and
 `user_authentication` as non-empty arrays of strings, `certification` as a
 URI, `nonce` as a string and `status` as an object.
 
-The rest is the issuer's. Only the parsing and the signature check throw; the
-other checks return a value, which the issuer has to act on:
+`fromCompactToken()` is the method for a token from a wallet:
+
+- It refuses a token longer than `maxTokenLength` (256 KiB unless given)
+  before it decodes any of it, since decoding takes many times the memory of
+  the token.
+- It takes the compact serialization only.
+- It refuses a header or a payload which nests deeper than 16 levels.
+- It refuses more attested keys than `maxAttestedKeys` before it checks any of
+  them.
+- It holds the token to the JSON types of Appendix D.1: `attested_keys`,
+  `key_storage`, `user_authentication` and the `x5c` header have to be arrays
+  and `status` an object.
+
+`fromToken()` takes a token of any length and depth, in any serialization the
+tools are set up with (the compact one by default), with any number of keys, and
+goes by the decoded claims, where an object with the members
+`"0"`, `"1"` and so on is the same as an array.
+
+The rest is the issuer's. The parsing, the reading and the validation of the
+certificates, and the signature check throw; the other checks return a value,
+which the issuer has to act on:
 
 ```php
 $keyAttestation = $verifiableCredentialTools->keyAttestationFactory()
-    ->fromToken($keyAttestationToken);
+    ->fromCompactToken($keyAttestationToken, maxAttestedKeys: 10);
 
 // The signature, by a signer the issuer trusts for key attestations. HAIP 1.0
 // section 4.5.1 has the key in the x5c header.

@@ -7,8 +7,15 @@ namespace SimpleSAML\OpenID\VerifiableCredentials;
 use Jose\Component\Core\JWK;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\JwtTypesEnum;
+use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\KeyAttestationException;
+use SimpleSAML\OpenID\Factories\ClaimFactory;
+use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Jwks\Factories\JwksDecoratorFactory;
+use SimpleSAML\OpenID\Jws\JwsDecorator;
+use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Jws\ParsedJws;
+use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 use Throwable;
 
 /**
@@ -45,6 +52,39 @@ use Throwable;
  */
 class KeyAttestation extends ParsedJws
 {
+    /**
+     * @var ?non-empty-list<array<string,mixed>>
+     */
+    protected ?array $attestedKeys = null;
+
+
+    /**
+     * @param bool $isStatusObject Whether the "status" claim, if there is one, is known to be a JSON object in the
+     * token, as Factories\KeyAttestationFactory::fromCompactToken() makes sure. Without that, getStatus() goes by the
+     * decoded claim, in which an object with the members "0", "1" and so on is the same as an array, and refuses it.
+     */
+    public function __construct(
+        JwsDecorator $jwsDecorator,
+        JwsVerifierDecorator $jwsVerifierDecorator,
+        JwksDecoratorFactory $jwksDecoratorFactory,
+        JwsSerializerManagerDecorator $jwsSerializerManagerDecorator,
+        DateIntervalDecorator $timestampValidationLeeway,
+        Helpers $helpers,
+        ClaimFactory $claimFactory,
+        protected readonly bool $isStatusObject = false,
+    ) {
+        parent::__construct(
+            $jwsDecorator,
+            $jwsVerifierDecorator,
+            $jwksDecoratorFactory,
+            $jwsSerializerManagerDecorator,
+            $timestampValidationLeeway,
+            $helpers,
+            $claimFactory,
+        );
+    }
+
+
     /**
      * @return non-empty-string
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
@@ -139,7 +179,7 @@ class KeyAttestation extends ParsedJws
      * Appendix D.1: "attested_keys : REQUIRED. A non-empty array of attested keys from the same key storage
      * component using the syntax of JWK as defined in [RFC7517]." Each one held to the members of a public key of
      * an asymmetric type, see Helpers\Jwk::enforcePublicKey(): a credential is bound to it, and a private key in
-     * an attestation is a key that is no longer kept.
+     * an attestation is a key that is no longer kept. The keys are checked once, on construction.
      *
      * @return non-empty-list<array<string,mixed>>
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
@@ -147,6 +187,10 @@ class KeyAttestation extends ParsedJws
      */
     public function getAttestedKeys(): array
     {
+        if (is_array($this->attestedKeys)) {
+            return $this->attestedKeys;
+        }
+
         $claimKey = ClaimsEnum::AttestedKeys->value;
 
         $attestedKeys = $this->getPayloadClaim($claimKey) ?? throw new KeyAttestationException(
@@ -157,7 +201,7 @@ class KeyAttestation extends ParsedJws
             throw new KeyAttestationException('Attested Keys claim is not a non-empty JSON array.');
         }
 
-        return array_map(
+        return $this->attestedKeys = array_map(
             fn(mixed $attestedKey): array => $this->helpers->jwk()->enforcePublicKey($attestedKey, $claimKey),
             $attestedKeys,
         );
@@ -244,9 +288,9 @@ class KeyAttestation extends ParsedJws
     /**
      * Appendix D.1: "status: OPTIONAL. JSON Object representing the supported revocation check mechanisms, such
      * as the one defined in [I-D.ietf-oauth-status-list]". Returned as carried; what it references is not
-     * resolved here.
+     * resolved here. PHP turns a member name such as "0" into an integer key.
      *
-     * @return ?array<string,mixed>
+     * @return ?array<array-key,mixed>
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      */
     public function getStatus(): ?array
@@ -258,11 +302,10 @@ class KeyAttestation extends ParsedJws
         }
 
         // An empty JSON object decodes into an empty array, which is a list as well.
-        if (!is_array($status) || ($status !== [] && array_is_list($status))) {
+        if (!is_array($status) || (!$this->isStatusObject && $status !== [] && array_is_list($status))) {
             throw new KeyAttestationException('Status claim is not a JSON object.');
         }
 
-        /** @var array<string,mixed> $status */
         return $status;
     }
 
