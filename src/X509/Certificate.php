@@ -9,7 +9,6 @@ use Jose\Component\KeyManagement\JWKFactory;
 use OpenSSLCertificate;
 use SimpleSAML\OpenID\Exceptions\X509Exception;
 use SimpleSAML\OpenID\Helpers;
-use SpomkyLabs\Pki\ASN1\Element;
 use SpomkyLabs\Pki\ASN1\Type\BaseString;
 use SpomkyLabs\Pki\X501\ASN1\Name;
 use SpomkyLabs\Pki\X509\Certificate\Certificate as PkiCertificate;
@@ -174,6 +173,15 @@ class Certificate
                 $throwable,
             );
         }
+    }
+
+
+    /**
+     * The parts certificate profiles set rules for: its extensions, the encodings of its names, and so on.
+     */
+    public function getDetails(): CertificateDetails
+    {
+        return new CertificateDetails($this->pkiCertificate);
     }
 
 
@@ -574,31 +582,10 @@ class Certificate
 
 
     /**
-     * The text, in UTF-8, the octets of a string of the given ASN.1 type hold; null for a type which holds no text
-     * this method reads, or octets which are not valid in their type's encoding. The decoding has to give the same
-     * octets back when encoded again, so that nothing is replaced on the way (mbstring writes a character it can
-     * not convert, such as a lone surrogate in a BMPString, as "?", which would equal the text "?").
+     * @see \SimpleSAML\OpenID\X509\Asn1Text::decode()
      */
     protected function decodeText(int $tag, string $octets): ?string
     {
-        $encoding = match ($tag) {
-            Element::TYPE_PRINTABLE_STRING, Element::TYPE_IA5_STRING => 'ASCII',
-            Element::TYPE_UTF8_STRING => 'UTF-8',
-            Element::TYPE_BMP_STRING => 'UCS-2BE',
-            Element::TYPE_UNIVERSAL_STRING => 'UCS-4BE',
-            default => null,
-        };
-
-        if (is_null($encoding) || !mb_check_encoding($octets, $encoding)) {
-            return null;
-        }
-
-        $text = mb_convert_encoding($octets, 'UTF-8', $encoding);
-
-        if (mb_convert_encoding($text, $encoding, 'UTF-8') !== $octets) {
-            return null;
-        }
-
-        return $text;
+        return Asn1Text::decode($tag, $octets);
     }
 }

@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Exceptions\X509Exception;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\X509\Asn1Text;
 use SimpleSAML\OpenID\X509\Certificate;
 use SimpleSAML\OpenID\X509\CertificateIdentityTypeEnum;
 use SimpleSAML\OpenID\X509\Factories\CertificateFactory;
@@ -21,6 +22,7 @@ use SpomkyLabs\Pki\X509\Certificate\Extension\BasicConstraintsExtension;
 use SpomkyLabs\Pki\X509\Certificate\Extension\KeyUsageExtension;
 
 #[CoversClass(Certificate::class)]
+#[UsesClass(Asn1Text::class)]
 #[UsesClass(CertificateFactory::class)]
 #[UsesClass(CertificateIdentityTypeEnum::class)]
 #[UsesClass(Helpers::class)]
