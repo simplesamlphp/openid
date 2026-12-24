@@ -13,6 +13,7 @@ use SimpleSAML\OpenID\Cbor\Decoder;
 use SimpleSAML\OpenID\Cbor\DecodingBudget;
 use SimpleSAML\OpenID\Cbor\DecodingLimits;
 use SimpleSAML\OpenID\Cbor\MajorTypeEnum;
+use SimpleSAML\OpenID\Cbor\Values\ArrayValue;
 use SimpleSAML\OpenID\Cbor\Values\IntegerValue;
 use SimpleSAML\OpenID\Cbor\Values\MapEntry;
 use SimpleSAML\OpenID\Cbor\Values\MapValue;
@@ -20,6 +21,7 @@ use SimpleSAML\OpenID\Cose\ProtectedHeader;
 use SimpleSAML\OpenID\Exceptions\CoseException;
 
 #[CoversClass(ProtectedHeader::class)]
+#[UsesClass(ArrayValue::class)]
 #[UsesClass(ByteReader::class)]
 #[UsesClass(Decoder::class)]
 #[UsesClass(DecodingBudget::class)]
