@@ -373,4 +373,29 @@ final class CertificateFactoryTest extends TestCase
             $this->failure(fn(): CertificateChain => $this->sut()->chainFromX5c([base64_encode('not a certificate')])),
         );
     }
+
+
+    public function testBuildsAChainFromDer(): void
+    {
+        $chain = $this->sut()->chainFromDer([$this->leafDer, $this->intermediateDer]);
+
+        $this->assertSame(
+            [$this->leafDer, $this->intermediateDer],
+            array_map(static fn(Certificate $certificate): string => $certificate->getDer(), $chain->getCertificates()),
+        );
+    }
+
+
+    public function testRefusesAChainFromDerOfNoneOrTooManyOrWhatIsNoCertificate(): void
+    {
+        $tooMany = array_fill(0, CertificateFactory::MAX_CHAIN_LENGTH + 1, $this->leafDer);
+        $expected = 'A certificate chain holds 1 to 10 certificates.';
+
+        $this->assertSame($expected, $this->failure(fn(): CertificateChain => $this->sut()->chainFromDer([])));
+        $this->assertSame($expected, $this->failure(fn(): CertificateChain => $this->sut()->chainFromDer($tooMany)));
+        $this->assertNotSame(
+            $expected,
+            $this->failure(fn(): CertificateChain => $this->sut()->chainFromDer([$this->leafDer, 'none'])),
+        );
+    }
 }

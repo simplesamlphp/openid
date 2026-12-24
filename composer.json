@@ -41,7 +41,8 @@
         "web-token/jwt-unsecured": "^4.3"
     },
     "suggest": {
-        "ext-curl": "Needed for outbound address pinning. Without it a destination policy that requires pinning, which is what DID resolution uses, refuses every request."
+        "ext-curl": "Needed for outbound address pinning. Without it a destination policy that requires pinning, which is what DID resolution uses, refuses every request.",
+        "ext-sodium": "Needed to sign and verify COSE messages with EdDSA. Without it only ECDSA is available for them."
     },
     "require-dev": {
         "phpstan/phpstan": "^2.1",

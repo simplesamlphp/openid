@@ -150,6 +150,25 @@ class CertificateFactory
 
 
     /**
+     * The chain of certificates given in DER, the leaf first, such as those of an "x5chain" COSE header parameter
+     * (Cose\CoseSign1::getX5chain()).
+     *
+     * @param list<string> $ders
+     * @throws \SimpleSAML\OpenID\Exceptions\X509Exception
+     */
+    public function chainFromDer(array $ders): CertificateChain
+    {
+        if ($ders === [] || count($ders) > self::MAX_CHAIN_LENGTH) {
+            throw new X509Exception(
+                sprintf('A certificate chain holds 1 to %d certificates.', self::MAX_CHAIN_LENGTH),
+            );
+        }
+
+        return new CertificateChain(...array_map($this->fromDer(...), $ders));
+    }
+
+
+    /**
      * The chain an "x5c" JOSE header parameter holds. RFC 7515 section 4.1.6: "The certificate or certificate
      * chain is represented as a JSON array of certificate value strings. Each string in the array is a
      * base64-encoded (Section 4 of [RFC4648] -- not base64url-encoded) DER [ITU.X690.2008] PKIX certificate
