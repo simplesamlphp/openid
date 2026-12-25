@@ -287,6 +287,8 @@ final class DisclosureTest extends TestCase
         yield 'the elements in another order' => [(object)['a' => ['b', 'c']], '{"a":["c","b"]}'];
         yield 'a string for a number' => [(object)['a' => 1], '{"a":"1"}'];
         yield 'another number' => [(object)['a' => 1.0], '{"a":1.5}'];
+        yield 'a name which only looks the same as an object' => [["\u{FFFD}\0a" => 1], '{"\u0000a":1}'];
+        yield 'two names which are one as an object' => [["\u{FFFD}\0a" => 2], '{"\u0000a":1,"\ufffd\u0000a":2}'];
     }
 
 

@@ -23,7 +23,9 @@ claims at the top level of the payload only, so:
   an `_sd` in `cnf`, is refused, with or without a disclosure for it.
 
 A disclosure is one of the top level if its digest is in the `_sd` there. The
-path it was built with does not matter.
+path it was built with does not matter. `SdJwtVc::getToken()` checks this again,
+and throws an `SdJwtVcException` if such a disclosure was added to the token's bag
+after the token was made.
 
 ### The digests and the bytes of the disclosures of an SD-JWT
 
@@ -45,8 +47,14 @@ It now has an object, which is a `stdClass` in what
 For the element of an array, use an integer. The payload has to have that element,
 if need be an empty one to put the digests into, or the factories throw an
 `SdJwtException`. They made up a missing element, and an object in place of the
-array if it was not the next one. They also throw if the path of the disclosure of
-an array element leads to a value which is not an array.
+array if it was not the next one. They also throw if:
+
+- the path of the disclosure of an array element leads to a value which is not an
+  array;
+- a path leads to or over a `null` in the payload, which they replaced;
+- the paths of two disclosures have the same value once as an array and once as an
+  object;
+- a path starts with an integer, or has `_sd` or `...` in it.
 
 ### For subclasses
 

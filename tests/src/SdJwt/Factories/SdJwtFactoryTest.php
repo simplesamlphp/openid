@@ -363,6 +363,149 @@ final class SdJwtFactoryTest extends TestCase
     }
 
 
+    /**
+     * @param array<string,mixed> $payload
+     * @param array<string|int> $path
+     */
+    #[DataProvider('pathsToANull')]
+    public function testDoesNotReplaceANull(array $payload, ?string $name, array $path, string $place): void
+    {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+
+        $this->expectException(SdJwtException::class);
+        $this->expectExceptionMessage('leads to a null in the payload, at "' . $place . '"');
+
+        $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory)->updatePayloadWithDisclosures(
+            $payload,
+            new DisclosureBag($disclosureFactory->build(value: 'FR', name: $name, path: $path)),
+            HashAlgorithmsEnum::SHA_256,
+        );
+    }
+
+
+    public static function pathsToANull(): \Iterator
+    {
+        yield 'in place of the array' => [['place' => ['codes' => null]], null, ['place', 'codes'], 'place.codes'];
+        yield 'on the way to the array' => [['place' => null], null, ['place', 'codes'], 'place'];
+        yield 'in an object' => [['place' => (object)['codes' => null]], null, ['place', 'codes'], 'place.codes'];
+        yield 'in place of the object' => [['place' => null], 'country', ['place'], 'place'];
+        yield 'in place of the element' => [['places' => [[], null]], 'country', ['places', 1], 'places.1'];
+        yield 'in place of the digests' => [['place' => ['_sd' => null]], 'country', ['place'], 'place._sd'];
+        yield 'in place of the digests of the payload' => [['_sd' => null], 'country', [], '_sd'];
+        yield 'by a path with keys of its own' => [['place' => null], null, [3 => 'place', 7 => 'codes'], 'place'];
+    }
+
+
+    /**
+     * @param array<string|int> $path
+     */
+    #[DataProvider('pathsToNoClaim')]
+    public function testRefusesAPathWhichLeadsToNoClaim(?string $name, array $path, string $message): void
+    {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+
+        $this->expectException(SdJwtException::class);
+        $this->expectExceptionMessage($message);
+
+        // PHP takes the name "0" for an index, so this payload is a list to it.
+        $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory)->updatePayloadWithDisclosures(
+            ['0' => ['kept' => 'x']],
+            new DisclosureBag($disclosureFactory->build(value: 'FR', name: $name, path: $path)),
+            HashAlgorithmsEnum::SHA_256,
+        );
+    }
+
+
+    public static function pathsToNoClaim(): \Iterator
+    {
+        yield 'an element of the payload' => ['country', [0], 'starts with an array element'];
+        yield 'an array in one' => [null, [0, 'codes'], 'starts with an array element'];
+        yield 'a member of the digests' => ['country', ['place', '_sd'], 'leads into "_sd" or "..."'];
+        yield 'an element of the digests' => [null, ['_sd'], 'leads into "_sd" or "..."'];
+        yield 'inside a digest' => ['country', ['places', '...'], 'leads into "_sd" or "..."'];
+    }
+
+
+    /**
+     * @param array{?string,array<string|int>} $one Name and path.
+     * @param array{?string,array<string|int>} $other
+     */
+    #[DataProvider('pathsWhichDisagree')]
+    public function testRefusesPathsWhichHaveAnArrayWhereAnotherHasAnObject(
+        array $payload,
+        array $one,
+        array $other,
+        string $place,
+    ): void {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+        $sut = $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory);
+        $disclosures = array_map(
+            static fn(array $disclosure): Disclosure =>
+                $disclosureFactory->build(value: 'FR', name: $disclosure[0], path: $disclosure[1]),
+            [$one, $other],
+        );
+
+        foreach ([$disclosures, array_reverse($disclosures)] as $bag) {
+            try {
+                $sut->updatePayloadWithDisclosures($payload, new DisclosureBag(...$bag), HashAlgorithmsEnum::SHA_256);
+                $this->fail('The paths were taken.');
+            } catch (SdJwtException $sdJwtException) {
+                $this->assertStringContainsString(
+                    'have "' . $place . '" both as an array and as an object',
+                    $sdJwtException->getMessage(),
+                );
+            }
+        }
+    }
+
+
+    public static function pathsWhichDisagree(): \Iterator
+    {
+        yield 'an element and a member' => [[], [null, ['a']], ['city', ['a']], 'a'];
+        yield 'by a path with keys of its own' => [[], [null, ['k' => 'a']], ['city', ['value' => 'a']], 'a'];
+        yield 'an element and an object in it' => [[], [null, ['a']], ['city', ['a', '0']], 'a'];
+        yield 'an index and a name' => [
+            ['places' => [['kept' => 'x']]],
+            ['city', ['places', 0]],
+            ['country', ['places', '0']],
+            'places',
+        ];
+    }
+
+
+    /**
+     * An element of an array, a member of another element, and members of the objects around them.
+     */
+    public function testTakesPathsWhichAgree(): void
+    {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+
+        $payload = $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory)->updatePayloadWithDisclosures(
+            ['places' => [['kept' => 'x']]],
+            new DisclosureBag(
+                $disclosureFactory->build(value: 'FR', path: ['places']),
+                $disclosureFactory->build(value: 'Paris', name: 'city', path: ['places', 0]),
+                $disclosureFactory->build(value: 'Ada', name: 'name'),
+                $disclosureFactory->build(value: 'a', name: 'b', path: ['0']),
+            ),
+            HashAlgorithmsEnum::SHA_256,
+        );
+
+        $this->assertIsArray($payload['places']);
+        $this->assertTrue(array_is_list($payload['places']));
+        $this->assertIsArray($payload['places'][0]);
+        $this->assertSame(['kept', '_sd'], array_keys($payload['places'][0]));
+        $this->assertIsArray($payload['places'][1]);
+        $this->assertSame(['...'], array_keys($payload['places'][1]));
+        $this->assertArrayHasKey('_sd', $payload);
+        $this->assertArrayHasKey('0', $payload);
+    }
+
+
     public function testTakesThePayloadItReturned(): void
     {
         $helpers = new Helpers();

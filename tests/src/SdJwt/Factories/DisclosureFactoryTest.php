@@ -114,8 +114,8 @@ final class DisclosureFactoryTest extends TestCase
 
         yield 'nothing' => [''];
         yield 'white space, which PHP skips' => [$encode('["salt","name","value"]') . "\n"];
-        yield 'padding' => [base64_encode('["salt","name",1]') . '='];
-        yield 'one character too many' => ['WyJzIiwx'  . 'X'];
+        yield 'padding' => [base64_encode('["salt","name",1]')];
+        yield 'one character too many' => [$encode('["s",123]') . 'X'];
         yield 'not JSON' => [$encode('["salt",')];
         yield 'a string' => [$encode('"salt"')];
         yield 'an object with the names of a list' => [$encode('{"0":"salt","1":"name","2":"value"}')];

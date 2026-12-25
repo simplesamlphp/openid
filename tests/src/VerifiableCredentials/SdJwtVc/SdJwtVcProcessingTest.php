@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Algorithms\SignatureAlgorithmBag;
 use SimpleSAML\OpenID\Algorithms\SignatureAlgorithmEnum;
 use SimpleSAML\OpenID\Codebooks\HashAlgorithmsEnum;
+use SimpleSAML\OpenID\Exceptions\InvalidValueException;
 use SimpleSAML\OpenID\Exceptions\JwsException;
 use SimpleSAML\OpenID\Jwk;
 use SimpleSAML\OpenID\SdJwt\Disclosure;
@@ -201,6 +202,25 @@ final class SdJwtVcProcessingTest extends TestCase
 
         $this->assertSame(1, $used);
         $this->assertEquals((object)['vct' => 'urn:example:vct', 'family_name' => 'x'], $payload);
+    }
+
+
+    /**
+     * The algorithm is asked for only once there is a disclosure with the name of a reserved claim.
+     */
+    public function testRefusesAnUnsupportedHashAlgorithmWhenItIsNeeded(): void
+    {
+        $credential = $this->issue(['_sd_alg' => 'md5'], HashAlgorithmsEnum::SHA_256);
+        $this->assertStringEndsWith('~', $credential->getToken());
+
+        $credential->getDisclosureBag()?->add(
+            $this->verifiableCredentials->disclosureFactory()->build('resident', 'status', path: ['address']),
+        );
+
+        $this->expectException(InvalidValueException::class);
+        $this->expectExceptionMessage('Unsupported selective disclosure hash algorithm');
+
+        $credential->getToken();
     }
 
 

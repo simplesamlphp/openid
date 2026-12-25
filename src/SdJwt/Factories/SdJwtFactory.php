@@ -115,8 +115,32 @@ class SdJwtFactory extends ParsedJwsFactory
 
         // Before any digest is written, since those of array elements, and decoys, are elements too.
         foreach ($disclosures as $disclosure) {
-            $this->ensureElementsOnPath($payload, $disclosure->getPath(), $disclosure->getType());
+            $path = $disclosure->getPath();
+
+            // The payload itself is an object, which has no elements.
+            if ($disclosure->getType() === SdJwtDisclosureType::ArrayElement && $path === []) {
+                // A received one may have none (Disclosure).
+                throw new SdJwtException('The disclosure of an array element needs the path of its array.');
+            }
+
+            if (is_int($path[0] ?? null)) {
+                throw new SdJwtException('The path of a disclosure starts with an array element, not with a claim.');
+            }
+
+            if (in_array(ClaimsEnum::_Sd->value, $path, true) || in_array(ClaimsEnum::DotDotDot->value, $path, true)) {
+                throw new SdJwtException('The path of a disclosure leads into "_sd" or "...", which hold digests.');
+            }
+
+            $this->ensureElementsOnPath(
+                $payload,
+                $disclosure->getType() === SdJwtDisclosureType::ObjectProperty ?
+                [...$path, ClaimsEnum::_Sd->value] :
+                $path,
+                $disclosure->getType(),
+            );
         }
+
+        $this->ensurePathsAgree($disclosures);
 
         $payload[ClaimsEnum::_SdAlg->value] = $hashAlgorithmsEnum->ianaName();
 
@@ -131,9 +155,6 @@ class SdJwtFactory extends ParsedJwsFactory
 
             if ($disclosureType === SdJwtDisclosureType::ObjectProperty) {
                 $disclosurePath = [...$disclosure->getPath(), ClaimsEnum::_Sd->value];
-            } elseif ($disclosurePath === []) {
-                // A received one may have none (Disclosure). The payload itself is an object, which has no elements.
-                throw new SdJwtException('The disclosure of an array element needs the path of its array.');
             }
 
             if (!in_array($disclosurePath, $disclosurePaths, true)) {
@@ -192,9 +213,10 @@ class SdJwtFactory extends ParsedJwsFactory
     /**
      * An integer in a path is the index of an array element, which the payload has to have: one can't be made there
      * without those before it. One which is a digest stands for another disclosure, which would have to hold this one.
-     * The path of an array element leads to its array, which is made if there is nothing yet.
+     * The path of an array element leads to its array, which is made if there is nothing yet. A null is not nothing:
+     * the payload states it, and a digest can't be written into it.
      *
-     * @param array<non-empty-string|int> $path
+     * @param list<non-empty-string|int> $path Of what the digest is written into.
      * @throws \SimpleSAML\OpenID\Exceptions\SdJwtException
      */
     protected function ensureElementsOnPath(
@@ -202,7 +224,7 @@ class SdJwtFactory extends ParsedJwsFactory
         array $path,
         SdJwtDisclosureType $sdJwtDisclosureType,
     ): void {
-        foreach ($path as $component) {
+        foreach ($path as $index => $component) {
             if (
                 is_int($component) &&
                 (!is_array($value) || !array_is_list($value) || !array_key_exists($component, $value) ||
@@ -215,7 +237,15 @@ class SdJwtFactory extends ParsedJwsFactory
             }
 
             $members = $value instanceof stdClass ? get_object_vars($value) : $value;
-            $value = is_array($members) ? $members[$component] ?? null : null;
+            $isPresent = is_array($members) && array_key_exists($component, $members);
+            $value = $isPresent ? $members[$component] : null;
+
+            if ($isPresent && $value === null) {
+                throw new SdJwtException(sprintf(
+                    'The path of a disclosure leads to a null in the payload, at "%s".',
+                    implode('.', array_slice($path, 0, $index + 1)),
+                ));
+            }
         }
 
         if (
@@ -228,6 +258,42 @@ class SdJwtFactory extends ParsedJwsFactory
                 'The path of the disclosure of an array element, "%s", does not lead to an array.',
                 implode('.', $path),
             ));
+        }
+    }
+
+
+    /**
+     * What the payload does not have yet is made as the paths say, so they have to say the same: that something is an
+     * array, for its elements or an integer after it, or that it is an object.
+     *
+     * @param \SimpleSAML\OpenID\SdJwt\Disclosure[] $disclosures
+     * @throws \SimpleSAML\OpenID\Exceptions\SdJwtException
+     */
+    protected function ensurePathsAgree(array $disclosures): void
+    {
+        $areArrays = [];
+
+        foreach ($disclosures as $disclosure) {
+            $path = $disclosure->getPath();
+            // What each part of the path is followed by. The last one gets the digest.
+            $components = [
+                ...$path,
+                $disclosure->getType() === SdJwtDisclosureType::ArrayElement ? 0 : ClaimsEnum::_Sd->value,
+            ];
+
+            foreach ($components as $length => $component) {
+                $container = array_slice($path, 0, $length);
+                // Tells the integer 0 from the string "0", and takes a string of any bytes.
+                $key = serialize($container);
+                $areArrays[$key] ??= is_int($component);
+
+                if ($areArrays[$key] !== is_int($component)) {
+                    throw new SdJwtException(sprintf(
+                        'The paths of the disclosures have "%s" both as an array and as an object.',
+                        implode('.', $container),
+                    ));
+                }
+            }
         }
     }
 

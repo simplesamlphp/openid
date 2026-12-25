@@ -113,17 +113,23 @@ class Disclosure implements JsonSerializable
      */
     protected function ensureEncodesThis(string $encoded): string
     {
-        $isOfThis = self::decode($this->helpers, $encoded) === $this->jsonSerialize();
+        $decoded = self::decode($this->helpers, $encoded);
+        $isOfThis = $decoded === $this->jsonSerialize();
         $json = $this->helpers->json();
 
         try {
             // What was received is encoded once more as well, since PHP writes a number its own way: 1.0 as 1.
-            $isOfThis = $isOfThis || $this->isSameJson(
+            // Compared both ways: arrays don't tell an object from an array, and objects don't have a name which starts
+            // with a NUL as it is (Helpers\Json::decodeToObjects()), so two such names could be taken for one.
+            $isOfThis = $isOfThis || ($this->isSameJson(
                 $json->decodeToObjects($json->encode(
                     $json->decodeToObjects($this->helpers->base64Url()->decode($encoded)),
                 )),
                 $json->decodeToObjects($json->encode($this->jsonSerialize())),
-            );
+            ) && $this->isSameJson(
+                $json->decode($json->encode($decoded)),
+                $json->decode($json->encode($this->jsonSerialize())),
+            ));
         } catch (JsonException) {
             // This one can't be encoded.
         }
@@ -137,7 +143,7 @@ class Disclosure implements JsonSerializable
 
 
     /**
-     * @param mixed $one Decoded with objects as \stdClass, as the other is.
+     * @param mixed $one Decoded with objects as \stdClass or as arrays, as the other is.
      */
     protected function isSameJson(mixed $one, mixed $other): bool
     {
@@ -181,11 +187,11 @@ class Disclosure implements JsonSerializable
 
 
     /**
-     * @return array<non-empty-string|int>
+     * @return list<non-empty-string|int>
      */
     public function getPath(): array
     {
-        return $this->path;
+        return array_values($this->path);
     }
 
 

@@ -7,6 +7,7 @@ namespace SimpleSAML\OpenID\SdJwt;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\HashAlgorithmsEnum;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
+use SimpleSAML\OpenID\Exceptions\InvalidValueException;
 use SimpleSAML\OpenID\Factories\ClaimFactory;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Jwks\Factories\JwksDecoratorFactory;
@@ -60,7 +61,8 @@ class SdJwt extends ParsedJws
 
         return is_null($_sdAlg) ?
         null :
-        HashAlgorithmsEnum::from($this->helpers->type()->ensureNonEmptyString($_sdAlg, $claimKey));
+        HashAlgorithmsEnum::tryFrom($this->helpers->type()->ensureNonEmptyString($_sdAlg, $claimKey)) ??
+        throw new InvalidValueException('Unsupported selective disclosure hash algorithm.');
     }
 
 
