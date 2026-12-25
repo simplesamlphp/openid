@@ -120,22 +120,29 @@ jobs:
         with:
           # Should be the lowest supported version
           php-version: '8.2'
-          extensions: ctype, date, dom, filter, gmp, hash, mbstring, openssl, pcre, soap, spl, xml, :sodium
+          extensions: ctype, date, dom, filter, gmp, hash, mbstring, openssl, pcre, soap, sodium, spl, xml
           tools: composer
           ini-values: error_reporting=E_ALL, display_errors=on
           coverage: none
 
       - uses: actions/checkout@v7
 
-      - name: Check that sodium is not there
-        run: php -r 'exit((int)extension_loaded("sodium"));'
-
       # Development tools require sodium; the library itself only suggests it.
       - name: Install Composer dependencies
-        run: composer install --no-progress --prefer-dist --optimize-autoloader --ignore-platform-req=ext-sodium
+        run: composer install --no-progress --prefer-dist --optimize-autoloader
 
+      # In the PHP installed above sodium is compiled in, so it can not be turned off. In this image it is an
+      # extension of its own.
       - name: Run unit tests
-        run: vendor/bin/phpunit --no-coverage tests/src/Cose
+        run: |
+          docker run --rm -v "$PWD":/app:ro -w /app php:8.2-cli sh -ec '
+            apt-get update -qq
+            apt-get install -y -qq --no-install-recommends libgmp-dev > /dev/null
+            docker-php-ext-install gmp > /dev/null
+            rm "$PHP_INI_DIR/conf.d/docker-php-ext-sodium.ini"
+            php -r "exit((int)extension_loaded(\"sodium\"));"
+            vendor/bin/phpunit --no-coverage --do-not-cache-result tests/src/Cose
+          '
 
   unit-tests-windows:
     name: "Unit tests, PHP ${{ matrix.php-versions }}, ${{ matrix.operating-system }}"
