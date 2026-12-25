@@ -8,6 +8,28 @@ it moves.
 Purely additive API — a new class, a new optional argument with a default that
 preserves the old behaviour — is not listed here.
 
+## 0.15.1
+
+### Disclosures a verifier would refuse
+
+`SdJwt\Factories\SdJwtFactory` and the factories based on it wrote a payload which
+a verifier has to refuse, or which has an object where an array was. They now
+throw an `SdJwtException` if:
+
+- the claim of a disclosure is there already: in the payload, on the path of
+  another disclosure, or in another disclosure of the same claim;
+- a path has the name of a member where the payload has an array with the digest of
+  an element;
+- a path has `_sd_alg` in it;
+- the `_sd` a digest is to be written into is not an array;
+- the payload has the digest of a disclosure where it is to be written;
+- the payload has an `_sd_alg` other than the hash algorithm given, which replaced
+  it.
+
+A path which leads over any other value, such as a string, throws an
+`SdJwtException` as well. It threw an `OpenIdException` with the payload in its
+message.
+
 ## 0.15.0
 
 ### Which claims of an SD-JWT VC can't be selectively disclosed

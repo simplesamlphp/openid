@@ -422,9 +422,150 @@ final class SdJwtFactoryTest extends TestCase
     {
         yield 'an element of the payload' => ['country', [0], 'starts with an array element'];
         yield 'an array in one' => [null, [0, 'codes'], 'starts with an array element'];
-        yield 'a member of the digests' => ['country', ['place', '_sd'], 'leads into "_sd" or "..."'];
-        yield 'an element of the digests' => [null, ['_sd'], 'leads into "_sd" or "..."'];
-        yield 'inside a digest' => ['country', ['places', '...'], 'leads into "_sd" or "..."'];
+        yield 'a member of the digests' => ['country', ['place', '_sd'], 'leads into "_sd", "_sd_alg" or "..."'];
+        yield 'an element of the digests' => [null, ['_sd'], 'leads into "_sd", "_sd_alg" or "..."'];
+        yield 'inside a digest' => ['country', ['places', '...'], 'leads into "_sd", "_sd_alg" or "..."'];
+        yield 'a member of the algorithm' => ['country', ['_sd_alg'], 'leads into "_sd", "_sd_alg" or "..."'];
+        yield 'an element of the algorithm' => [null, ['_sd_alg'], 'leads into "_sd", "_sd_alg" or "..."'];
+        yield 'an algorithm further down' => ['country', ['a', '_sd_alg'], 'leads into "_sd", "_sd_alg" or "..."'];
+    }
+
+
+    /**
+     * @param array<string,mixed> $payload
+     * @param array<string|int> $path
+     */
+    #[DataProvider('pathsOverNoObject')]
+    public function testRefusesAPathOverWhatIsNoObject(
+        array $payload,
+        ?string $name,
+        array $path,
+        string $place,
+    ): void {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+
+        try {
+            $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory)->updatePayloadWithDisclosures(
+                $payload,
+                new DisclosureBag($disclosureFactory->build(value: 'FR', name: $name, path: $path)),
+                HashAlgorithmsEnum::SHA_256,
+            );
+            $this->fail('The path was taken.');
+        } catch (SdJwtException $sdJwtException) {
+            $this->assertStringContainsString(
+                'leads over "' . $place . '", which is not an object',
+                $sdJwtException->getMessage(),
+            );
+            // What the payload has is about someone.
+            $this->assertStringNotContainsString('Paris', $sdJwtException->getMessage());
+        }
+    }
+
+
+    public static function pathsOverNoObject(): \Iterator
+    {
+        $digest = ['...' => 'digest'];
+
+        yield 'a member of a string' => [['place' => 'Paris'], 'country', ['place'], 'place'];
+        yield 'an array in a string' => [['place' => 'Paris'], null, ['place', 'codes'], 'place'];
+        yield 'a member further down' => [['place' => ['city' => 'Paris']], 'a', ['place', 'city', 'b'], 'place.city'];
+        yield 'a member of false' => [['place' => false], 'country', ['place'], 'place'];
+        yield 'a member of an array with a digest' => [['places' => ['Paris', $digest]], 'city', ['places'], 'places'];
+        yield 'a digest by name' => [['places' => [$digest]], 'city', ['places', '0'], 'places'];
+        yield 'a digest which is an object' => [['places' => [(object)$digest]], 'city', ['places'], 'places'];
+        yield 'an array in an array with a digest' => [['places' => [$digest]], null, ['places', 'a'], 'places'];
+    }
+
+
+    #[DataProvider('valuesWhichAreNoArray')]
+    public function testRefusesDigestsWhichAreNoArray(mixed $value): void
+    {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+
+        $this->expectException(SdJwtException::class);
+        $this->expectExceptionMessage('"place._sd", does not lead to an array');
+
+        $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory)->updatePayloadWithDisclosures(
+            ['place' => ['_sd' => $value]],
+            new DisclosureBag($disclosureFactory->build(value: 'FR', name: 'country', path: ['place'])),
+            HashAlgorithmsEnum::SHA_256,
+        );
+    }
+
+
+    /**
+     * @param array<string,mixed> $payload
+     * @param list<array{?string,array<string|int>}> $disclosures Name and path of each.
+     */
+    #[DataProvider('claimsWhichAreThereAlready')]
+    public function testRefusesAClaimWhichIsThereAlready(array $payload, array $disclosures, string $claim): void
+    {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+        $sut = $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory);
+        $disclosures = array_map(
+            static fn(array $disclosure): Disclosure =>
+                $disclosureFactory->build(value: 'FR', name: $disclosure[0], path: $disclosure[1]),
+            $disclosures,
+        );
+
+        foreach ([$disclosures, array_reverse($disclosures)] as $bag) {
+            try {
+                $sut->updatePayloadWithDisclosures($payload, new DisclosureBag(...$bag), HashAlgorithmsEnum::SHA_256);
+                $this->fail('The claim was taken.');
+            } catch (SdJwtException $sdJwtException) {
+                $this->assertStringContainsString(
+                    'The claim "' . $claim . '" of a disclosure is there already',
+                    $sdJwtException->getMessage(),
+                );
+            }
+        }
+    }
+
+
+    public static function claimsWhichAreThereAlready(): \Iterator
+    {
+        yield 'in the payload' => [['city' => 'Paris'], [['city', []]], 'city'];
+        yield 'in the payload, as a null' => [['city' => null], [['city', []]], 'city'];
+        yield 'in an object' => [['place' => ['city' => 'Paris']], [['city', ['place']]], 'place.city'];
+        yield 'in a \stdClass' => [['place' => (object)['city' => null]], [['city', ['place']]], 'place.city'];
+        yield 'in an element' => [['places' => [['city' => 'Paris']]], [['city', ['places', 0]]], 'places.0.city'];
+        yield 'by a name like an index' => [['place' => ['Paris']], [['0', ['place']]], 'place.0'];
+        yield 'on the path of a member' => [[], [['place', []], ['city', ['place']]], 'place'];
+        yield 'on the path of an element' => [[], [['places', []], [null, ['places']]], 'places'];
+        yield 'further up a path' => [[], [['b', ['a']], ['e', ['a', 'b', 'c', 'd']]], 'a.b'];
+        yield 'on a path with keys of its own' => [[], [['b', [3 => 'a']], ['c', ['x' => 'a', 'y' => 'b']]], 'a.b'];
+        yield 'in another disclosure' => [[], [['city', ['place']], ['city', ['place']]], 'place.city'];
+    }
+
+
+    /**
+     * The same name elsewhere, a name like an index beside an index, and a name which another only starts with.
+     */
+    public function testTakesClaimsWhichAreNotThereYet(): void
+    {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+
+        $payload = $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory)->updatePayloadWithDisclosures(
+            ['city' => 'Paris', 'place' => (object)['country' => 'FR'], 'places' => [['country' => 'FR'], []]],
+            new DisclosureBag(
+                $disclosureFactory->build(value: 'Paris', name: 'city', path: ['place']),
+                $disclosureFactory->build(value: 'Paris', name: 'city', path: ['places', 0]),
+                $disclosureFactory->build(value: 'Paris', name: 'city', path: ['places', 1]),
+                $disclosureFactory->build(value: 'Paris', name: '0', path: ['places', 0]),
+                $disclosureFactory->build(value: 'Paris', name: 'pla'),
+                $disclosureFactory->build(value: 'Paris', name: 'place.city'),
+                $disclosureFactory->build(value: 'Paris', name: 'ci', path: ['a']),
+                $disclosureFactory->build(value: 'Paris', name: 'a', path: ['a']),
+            ),
+            HashAlgorithmsEnum::SHA_256,
+        );
+
+        $this->assertSame(['city', 'place', 'places', '_sd_alg', '_sd', 'a'], array_keys($payload));
+        $this->assertSame(['country', '_sd'], array_keys($payload['place']));
     }
 
 
@@ -534,6 +675,92 @@ final class SdJwtFactoryTest extends TestCase
         foreach ($disclosures as $disclosure) {
             $this->assertContains($disclosure->getDigest(), $place->_sd);
         }
+    }
+
+
+    /**
+     * @param array<string|int> $path
+     */
+    #[DataProvider('disclosuresOfEachType')]
+    public function testRefusesADisclosureWhoseDigestThePayloadHas(?string $name, array $path): void
+    {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+        $sut = $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory);
+        $bag = new DisclosureBag($disclosureFactory->build(value: 'FR', name: $name, path: $path));
+        $payload = $sut->updatePayloadWithDisclosures([], $bag, HashAlgorithmsEnum::SHA_256);
+        // As decoded again, with the objects as \stdClass.
+        $decoded = get_object_vars(json_decode(json_encode($payload, JSON_THROW_ON_ERROR)));
+
+        foreach ([$payload, $decoded] as $withDigest) {
+            try {
+                $sut->updatePayloadWithDisclosures($withDigest, $bag, HashAlgorithmsEnum::SHA_256);
+                $this->fail('The disclosure was taken again.');
+            } catch (SdJwtException $sdJwtException) {
+                $this->assertStringContainsString(
+                    'has the digest of a disclosure already',
+                    $sdJwtException->getMessage(),
+                );
+            }
+        }
+    }
+
+
+    public static function disclosuresOfEachType(): \Iterator
+    {
+        yield 'a claim' => ['country', []];
+        yield 'a member' => ['country', ['place']];
+        yield 'an element' => [null, ['countries']];
+    }
+
+
+    /**
+     * The digests the payload has already are of the algorithm it names.
+     */
+    public function testRefusesAnotherAlgorithmThanThePayloadNames(): void
+    {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+        $sut = $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory);
+        $payload = $sut->updatePayloadWithDisclosures(
+            [],
+            new DisclosureBag($disclosureFactory->build(value: 'Paris', name: 'city')),
+            HashAlgorithmsEnum::SHA_512,
+        );
+        $bag = new DisclosureBag($disclosureFactory->build(value: 'FR', name: 'country'));
+
+        $this->assertSame(
+            'sha-512',
+            $sut->updatePayloadWithDisclosures($payload, $bag, HashAlgorithmsEnum::SHA_512)['_sd_alg'],
+        );
+
+        foreach ([$payload, ['_sd_alg' => null]] as $withAnother) {
+            try {
+                $sut->updatePayloadWithDisclosures($withAnother, $bag, HashAlgorithmsEnum::SHA_256);
+                $this->fail('The algorithm was replaced.');
+            } catch (SdJwtException $sdJwtException) {
+                $this->assertStringContainsString('names another hash algorithm', $sdJwtException->getMessage());
+            }
+        }
+    }
+
+
+    /**
+     * PHP has the payload as a list if its claims are named like indexes.
+     */
+    public function testTakesThePayloadForAnObject(): void
+    {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+
+        $payload = $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory)->updatePayloadWithDisclosures(
+            ['0' => ['...' => 'kept']],
+            new DisclosureBag($disclosureFactory->build(value: 'FR', name: 'country')),
+            HashAlgorithmsEnum::SHA_256,
+        );
+
+        $this->assertContains(['...' => 'kept'], $payload);
+        $this->assertArrayHasKey('_sd', $payload);
     }
 
 

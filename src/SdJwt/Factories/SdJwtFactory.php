@@ -18,6 +18,7 @@ use SimpleSAML\OpenID\Jwks\Factories\JwksDecoratorFactory;
 use SimpleSAML\OpenID\Jws\Factories\ParsedJwsFactory;
 use SimpleSAML\OpenID\Jws\JwsDecoratorBuilder;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
+use SimpleSAML\OpenID\SdJwt\Disclosure;
 use SimpleSAML\OpenID\SdJwt\DisclosureBag;
 use SimpleSAML\OpenID\SdJwt\KbJwt;
 use SimpleSAML\OpenID\SdJwt\SdJwt;
@@ -113,6 +114,16 @@ class SdJwtFactory extends ParsedJwsFactory
             return $payload;
         }
 
+        $hashAlgorithmName = $hashAlgorithmsEnum->ianaName();
+
+        // The digests the payload may have already are of the algorithm it names.
+        if (
+            array_key_exists(ClaimsEnum::_SdAlg->value, $payload) &&
+            $payload[ClaimsEnum::_SdAlg->value] !== $hashAlgorithmName
+        ) {
+            throw new SdJwtException('The payload names another hash algorithm for its digests, in "_sd_alg".');
+        }
+
         // Before any digest is written, since those of array elements, and decoys, are elements too.
         foreach ($disclosures as $disclosure) {
             $path = $disclosure->getPath();
@@ -127,8 +138,11 @@ class SdJwtFactory extends ParsedJwsFactory
                 throw new SdJwtException('The path of a disclosure starts with an array element, not with a claim.');
             }
 
-            if (in_array(ClaimsEnum::_Sd->value, $path, true) || in_array(ClaimsEnum::DotDotDot->value, $path, true)) {
-                throw new SdJwtException('The path of a disclosure leads into "_sd" or "...", which hold digests.');
+            // The algorithm is a string, and a nested one is not allowed (RFC 9901, section 4.1.1).
+            if (array_intersect($path, Disclosure::FORBIDDEN_NAMES) !== []) {
+                throw new SdJwtException(
+                    'The path of a disclosure leads into "_sd", "_sd_alg" or "...", which only SD-JWT itself writes.',
+                );
             }
 
             $this->ensureElementsOnPath(
@@ -136,13 +150,13 @@ class SdJwtFactory extends ParsedJwsFactory
                 $disclosure->getType() === SdJwtDisclosureType::ObjectProperty ?
                 [...$path, ClaimsEnum::_Sd->value] :
                 $path,
-                $disclosure->getType(),
             );
         }
 
         $this->ensurePathsAgree($disclosures);
+        $this->ensureClaimsAreNotThere($payload, $disclosures);
 
-        $payload[ClaimsEnum::_SdAlg->value] = $hashAlgorithmsEnum->ianaName();
+        $payload[ClaimsEnum::_SdAlg->value] = $hashAlgorithmName;
 
         $disclosurePaths = [];
 
@@ -162,12 +176,22 @@ class SdJwtFactory extends ParsedJwsFactory
                 $payload = $this->withArraysOnPath($payload, $disclosurePath);
             }
 
-            $this->helpers->arr()->addNestedValue(
-                $payload,
-                // With the algorithm the token names, whichever the disclosure was built with.
-                $disclosure->getDigestRepresentation($hashAlgorithmsEnum),
-                ...$disclosurePath,
+            // With the algorithm the token names, whichever the disclosure was built with.
+            $digest = $disclosure->getDigestRepresentation($hashAlgorithmsEnum);
+            $digests = $this->helpers->arr()->getNestedValue($payload, ...$disclosurePath);
+
+            // That of an element is in an object, which the payload may have as one.
+            $digests = array_map(
+                static fn(mixed $present): mixed => $present instanceof stdClass ? get_object_vars($present) : $present,
+                is_array($digests) ? $digests : [],
             );
+
+            // A verifier refuses a token which has a digest twice (RFC 9901, section 7.1).
+            if (in_array($digest, $digests, true)) {
+                throw new SdJwtException('The payload has the digest of a disclosure already.');
+            }
+
+            $this->helpers->arr()->addNestedValue($payload, $digest, ...$disclosurePath);
 
             // Ensure minimum and maximum number of decoys, otherwise add them
             // randomly.
@@ -213,17 +237,15 @@ class SdJwtFactory extends ParsedJwsFactory
     /**
      * An integer in a path is the index of an array element, which the payload has to have: one can't be made there
      * without those before it. One which is a digest stands for another disclosure, which would have to hold this one.
-     * The path of an array element leads to its array, which is made if there is nothing yet. A null is not nothing:
-     * the payload states it, and a digest can't be written into it.
+     * A string is the name of a member, so what it is looked for in has to be an object, as the payload is. The path
+     * leads to the array which the digest is written into, and which is made if there is nothing yet. A null is not
+     * nothing: the payload states it, and a digest can't be written into it.
      *
      * @param list<non-empty-string|int> $path Of what the digest is written into.
      * @throws \SimpleSAML\OpenID\Exceptions\SdJwtException
      */
-    protected function ensureElementsOnPath(
-        mixed $value,
-        array $path,
-        SdJwtDisclosureType $sdJwtDisclosureType,
-    ): void {
+    protected function ensureElementsOnPath(mixed $value, array $path): void
+    {
         foreach ($path as $index => $component) {
             if (
                 is_int($component) &&
@@ -233,6 +255,13 @@ class SdJwtFactory extends ParsedJwsFactory
                 throw new SdJwtException(sprintf(
                     'The path of a disclosure has the array element %d, which the payload does not have.',
                     $component,
+                ));
+            }
+
+            if ($index > 0 && is_string($component) && $value !== null && !$this->canBeObject($value)) {
+                throw new SdJwtException(sprintf(
+                    'The path of a disclosure leads over "%s", which is not an object in the payload.',
+                    implode('.', array_slice($path, 0, $index)),
                 ));
             }
 
@@ -248,14 +277,9 @@ class SdJwtFactory extends ParsedJwsFactory
             }
         }
 
-        if (
-            $sdJwtDisclosureType === SdJwtDisclosureType::ArrayElement &&
-            $path !== [] &&
-            $value !== null &&
-            (!is_array($value) || !array_is_list($value))
-        ) {
+        if ($value !== null && (!is_array($value) || !array_is_list($value))) {
             throw new SdJwtException(sprintf(
-                'The path of the disclosure of an array element, "%s", does not lead to an array.',
+                'The path to the digest of a disclosure, "%s", does not lead to an array.',
                 implode('.', $path),
             ));
         }
@@ -295,6 +319,81 @@ class SdJwtFactory extends ParsedJwsFactory
                 }
             }
         }
+    }
+
+
+    /**
+     * A verifier refuses a token which has a claim next to the digest of a disclosure of it (RFC 9901, section 7.1). So
+     * the payload can't have the claim, and nor can the path of another disclosure, which would put it there for the
+     * digest of that one. A token with two disclosures of one claim could be verified with one of them only.
+     *
+     * @param array<array-key,mixed> $payload
+     * @param \SimpleSAML\OpenID\SdJwt\Disclosure[] $disclosures
+     * @throws \SimpleSAML\OpenID\Exceptions\SdJwtException
+     */
+    protected function ensureClaimsAreNotThere(array $payload, array $disclosures): void
+    {
+        $places = [];
+
+        foreach ($disclosures as $disclosure) {
+            $path = $disclosure->getPath();
+
+            foreach (array_keys($path) as $index) {
+                $places[serialize(array_slice($path, 0, $index + 1))] = true;
+            }
+        }
+
+        foreach ($disclosures as $disclosure) {
+            $name = $disclosure->getName();
+
+            if ($name === null) {
+                continue;
+            }
+
+            $place = [...$disclosure->getPath(), $name];
+            $key = serialize($place);
+
+            if (array_key_exists($key, $places) || $this->isInPayload($payload, $place)) {
+                throw new SdJwtException(sprintf(
+                    'The claim "%s" of a disclosure is there already, by the payload or by another disclosure.',
+                    implode('.', $place),
+                ));
+            }
+
+            $places[$key] = true;
+        }
+    }
+
+
+    /**
+     * @param non-empty-list<string|int> $place
+     */
+    protected function isInPayload(mixed $value, array $place): bool
+    {
+        foreach ($place as $component) {
+            $members = $value instanceof stdClass ? get_object_vars($value) : $value;
+
+            if (!is_array($members) || !array_key_exists($component, $members)) {
+                return false;
+            }
+
+            $value = $members[$component];
+        }
+
+        return true;
+    }
+
+
+    /**
+     * A PHP list can be an object whose members are named like indexes, but not if it has the digest of an element.
+     */
+    protected function canBeObject(mixed $value): bool
+    {
+        if (!is_array($value)) {
+            return $value instanceof stdClass;
+        }
+
+        return !array_is_list($value) || array_filter($value, $this->isDigestOfElement(...)) === [];
     }
 
 
