@@ -10,6 +10,7 @@ use SimpleSAML\OpenID\Codebooks\HashAlgorithmsEnum;
 use SimpleSAML\OpenID\Codebooks\JwtTypesEnum;
 use SimpleSAML\OpenID\Codebooks\SdJwtDisclosureType;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
+use SimpleSAML\OpenID\Exceptions\SdJwtException;
 use SimpleSAML\OpenID\Factories\ClaimFactory;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Jwk\JwkDecorator;
@@ -21,6 +22,7 @@ use SimpleSAML\OpenID\SdJwt\DisclosureBag;
 use SimpleSAML\OpenID\SdJwt\KbJwt;
 use SimpleSAML\OpenID\SdJwt\SdJwt;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use stdClass;
 
 /**
  * @see \SimpleSAML\Test\OpenID\SdJwt\Factories\SdJwtFactoryTest
@@ -111,6 +113,11 @@ class SdJwtFactory extends ParsedJwsFactory
             return $payload;
         }
 
+        // Before any digest is written, since those of array elements, and decoys, are elements too.
+        foreach ($disclosures as $disclosure) {
+            $this->ensureElementsOnPath($payload, $disclosure->getPath(), $disclosure->getType());
+        }
+
         $payload[ClaimsEnum::_SdAlg->value] = $hashAlgorithmsEnum->ianaName();
 
         $disclosurePaths = [];
@@ -124,15 +131,20 @@ class SdJwtFactory extends ParsedJwsFactory
 
             if ($disclosureType === SdJwtDisclosureType::ObjectProperty) {
                 $disclosurePath = [...$disclosure->getPath(), ClaimsEnum::_Sd->value];
+            } elseif ($disclosurePath === []) {
+                // A received one may have none (Disclosure). The payload itself is an object, which has no elements.
+                throw new SdJwtException('The disclosure of an array element needs the path of its array.');
             }
 
             if (!in_array($disclosurePath, $disclosurePaths, true)) {
                 $disclosurePaths[] = $disclosurePath;
+                $payload = $this->withArraysOnPath($payload, $disclosurePath);
             }
 
             $this->helpers->arr()->addNestedValue(
                 $payload,
-                $disclosure->getDigestRepresentation(),
+                // With the algorithm the token names, whichever the disclosure was built with.
+                $disclosure->getDigestRepresentation($hashAlgorithmsEnum),
                 ...$disclosurePath,
             );
 
@@ -167,8 +179,123 @@ class SdJwtFactory extends ParsedJwsFactory
             }
         }
 
+        foreach ($disclosurePaths as $disclosurePath) {
+            $payload = $this->withObjectsOnPath($payload, $disclosurePath);
+        }
+
         /** @var array<non-empty-string, mixed> $payload */
 
         return $payload;
+    }
+
+
+    /**
+     * An integer in a path is the index of an array element, which the payload has to have: one can't be made there
+     * without those before it. One which is a digest stands for another disclosure, which would have to hold this one.
+     * The path of an array element leads to its array, which is made if there is nothing yet.
+     *
+     * @param array<non-empty-string|int> $path
+     * @throws \SimpleSAML\OpenID\Exceptions\SdJwtException
+     */
+    protected function ensureElementsOnPath(
+        mixed $value,
+        array $path,
+        SdJwtDisclosureType $sdJwtDisclosureType,
+    ): void {
+        foreach ($path as $component) {
+            if (
+                is_int($component) &&
+                (!is_array($value) || !array_is_list($value) || !array_key_exists($component, $value) ||
+                $this->isDigestOfElement($value[$component]))
+            ) {
+                throw new SdJwtException(sprintf(
+                    'The path of a disclosure has the array element %d, which the payload does not have.',
+                    $component,
+                ));
+            }
+
+            $members = $value instanceof stdClass ? get_object_vars($value) : $value;
+            $value = is_array($members) ? $members[$component] ?? null : null;
+        }
+
+        if (
+            $sdJwtDisclosureType === SdJwtDisclosureType::ArrayElement &&
+            $path !== [] &&
+            $value !== null &&
+            (!is_array($value) || !array_is_list($value))
+        ) {
+            throw new SdJwtException(sprintf(
+                'The path of the disclosure of an array element, "%s", does not lead to an array.',
+                implode('.', $path),
+            ));
+        }
+    }
+
+
+    protected function isDigestOfElement(mixed $element): bool
+    {
+        $members = $element instanceof stdClass ? get_object_vars($element) : $element;
+
+        return is_array($members) && array_keys($members) === [ClaimsEnum::DotDotDot->value];
+    }
+
+
+    /**
+     * The objects on the path as arrays, which a digest can be written into. Each array is a copy without references,
+     * so that nothing else the caller has, in the payload or outside it, is written into.
+     *
+     * @param array<non-empty-string|int> $path
+     * @return ($value is array ? mixed[] : mixed)
+     */
+    protected function withArraysOnPath(mixed $value, array $path): mixed
+    {
+        $members = $value instanceof stdClass ? get_object_vars($value) : $value;
+
+        if (!is_array($members)) {
+            return $value;
+        }
+
+        $copy = [];
+
+        foreach ($members as $name => $member) {
+            $copy[$name] = $member;
+        }
+
+        $component = array_shift($path);
+
+        if ($component !== null && array_key_exists($component, $copy)) {
+            $copy[$component] = $this->withArraysOnPath($copy[$component], $path);
+        }
+
+        return $copy;
+    }
+
+
+    /**
+     * PHP encodes an array whose keys are 0, 1 and so on as a JSON array, also when they are names of members ("0"),
+     * which a string in the path says they are. Such an array on the path becomes an object. Any other is left alone:
+     * it encodes as an object, and PHP leaves a name which starts with a NUL out of an object it encodes, but not out
+     * of an array.
+     *
+     * @param array<non-empty-string|int> $path
+     */
+    protected function withObjectsOnPath(mixed $value, array $path): mixed
+    {
+        $component = array_shift($path);
+
+        // Made by this method, for another path.
+        if ($component !== null && $value instanceof stdClass) {
+            $value->{$component} = $this->withObjectsOnPath($value->{$component}, $path);
+
+            return $value;
+        }
+
+        if ($component === null || !is_array($value)) {
+            return $value;
+        }
+
+        $value[$component] = $this->withObjectsOnPath($value[$component], $path);
+
+        return is_string($component) && array_is_list($value) ? (object)$value : $value;
     }
 }

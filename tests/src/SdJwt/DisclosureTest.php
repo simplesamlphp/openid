@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\SdJwt;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\HashAlgorithmsEnum;
@@ -159,5 +160,171 @@ final class DisclosureTest extends TestCase
         )->getDigestRepresentation());
 
         $this->assertNotEmpty($this->sut()->getDigestRepresentation());
+    }
+
+
+    public function testComputesTheDigestWithTheAlgorithmAskedFor(): void
+    {
+        $sut = $this->sut();
+        $digestWith = static fn(string $algorithm): string => rtrim(
+            strtr(base64_encode(hash($algorithm, $sut->getEncoded(), true)), '+/', '-_'),
+            '=',
+        );
+
+        $this->assertSame($digestWith('sha256'), $sut->getDigest());
+        $this->assertSame($digestWith('sha512'), $sut->getDigest(HashAlgorithmsEnum::SHA_512));
+        $this->assertSame($digestWith('sha512'), $sut->getDigestRepresentation(HashAlgorithmsEnum::SHA_512));
+        $this->assertSame(
+            ['...' => $digestWith('sha384')],
+            $this->sutWithoutName($sut->getEncoded())->getDigestRepresentation(HashAlgorithmsEnum::SHA_384),
+        );
+        // The one it was built with is still the default.
+        $this->assertSame($digestWith('sha256'), $sut->getDigest());
+    }
+
+
+    /**
+     * A disclosure of an array element, whose digest is made to be that of the given encoding.
+     */
+    protected function sutWithoutName(string $encoded): Disclosure
+    {
+        return new class ($this->helpers, $this->salt, $this->value, $encoded) extends Disclosure {
+            public function __construct(Helpers $helpers, string $salt, mixed $value, string $encoded)
+            {
+                parent::__construct($helpers, $salt, $value, null, ['path']);
+                $this->encoded = $encoded;
+            }
+        };
+    }
+
+
+    public function testKeepsTheEncodingItWasReceivedIn(): void
+    {
+        $encoded = rtrim(strtr(base64_encode('[ "salt" , "name" , "v\u0061lue" ]'), '+/', '-_'), '=');
+
+        $sut = new Disclosure($this->helpers, 'salt', 'value', 'name', encoded: $encoded);
+
+        $this->assertSame($encoded, $sut->getEncoded());
+        $this->assertNotSame($this->sut()->getEncoded(), $sut->getEncoded());
+        $this->assertSame(
+            rtrim(strtr(base64_encode(hash('sha256', $encoded, true)), '+/', '-_'), '='),
+            $sut->getDigest(),
+        );
+    }
+
+
+    /**
+     * A float without a fraction, and an object as a \stdClass, are encoded as something else than they are here.
+     */
+    #[DataProvider('valuesWithAnEncoding')]
+    public function testTakesTheEncodingOfItsValue(mixed $value, string $json): void
+    {
+        $encoded = $this->helpers->base64Url()->encode('["salt", "name", ' . $json . ']');
+
+        $sut = new Disclosure($this->helpers, 'salt', $value, 'name', encoded: $encoded);
+
+        $this->assertSame($value, $sut->getValue());
+        $this->assertSame($encoded, $sut->getEncoded());
+    }
+
+
+    public static function valuesWithAnEncoding(): \Iterator
+    {
+        yield 'an object as an array' => [['key' => 'value'], '{"key":"value"}'];
+        yield 'an object with a name like an index, as an array' => [['value'], '{"0":"value"}'];
+        yield 'an object' => [(object)['0' => 'value'], '{"0":"value"}'];
+        yield 'an empty object' => [new \stdClass(), '{}'];
+        yield 'an object with its members in another order' => [
+            (object)['a' => [1, (object)['c' => null]], 'b' => 2],
+            '{"b":2,"a":[1,{"c":null}]}',
+        ];
+        yield 'a number written as a float' => [1.0, '1.0'];
+        yield 'the same written as an integer' => [1.0, '1'];
+        yield 'an object with a number written as a float' => [(object)['a' => [1.0, 2.5]], '{"a":[1.0,2.50]}'];
+    }
+
+
+    public function testRefusesAnEncodingForAValueWhichHasNone(): void
+    {
+        $this->expectException(SdJwtException::class);
+        $this->expectExceptionMessage('another salt, name or value');
+
+        new Disclosure(
+            $this->helpers,
+            'salt',
+            "\xff",
+            'name',
+            encoded: $this->helpers->base64Url()->encode('["salt","name","value"]'),
+        );
+    }
+
+
+    #[DataProvider('encodingsOfAnotherValue')]
+    public function testRefusesTheEncodingOfAnotherValue(mixed $value, string $json): void
+    {
+        $this->expectException(SdJwtException::class);
+        $this->expectExceptionMessage('another salt, name or value');
+
+        new Disclosure(
+            $this->helpers,
+            'salt',
+            $value,
+            'name',
+            encoded: $this->helpers->base64Url()->encode('["salt", "name", ' . $json . ']'),
+        );
+    }
+
+
+    public static function encodingsOfAnotherValue(): \Iterator
+    {
+        yield 'an array for an object' => [(object)['0' => 'value'], '["value"]'];
+        yield 'an empty array for an empty object' => [new \stdClass(), '[]'];
+        yield 'an object for a string' => [(object)['a' => 'b'], '"b"'];
+        yield 'a member more' => [(object)['a' => 'b'], '{"a":"b","c":"d"}'];
+        yield 'a member less' => [(object)['a' => 'b', 'c' => 'd'], '{"a":"b"}'];
+        yield 'another member' => [(object)['a' => null], '{"b":null}'];
+        yield 'another value in it' => [(object)['a' => ['b']], '{"a":["c"]}'];
+        yield 'the elements in another order' => [(object)['a' => ['b', 'c']], '{"a":["c","b"]}'];
+        yield 'a string for a number' => [(object)['a' => 1], '{"a":"1"}'];
+        yield 'another number' => [(object)['a' => 1.0], '{"a":1.5}'];
+    }
+
+
+    #[DataProvider('encodingsOfAnotherDisclosure')]
+    public function testRefusesAnEncodingOfAnotherDisclosure(string $json): void
+    {
+        $this->expectException(SdJwtException::class);
+        $this->expectExceptionMessage('another salt, name or value');
+
+        new Disclosure($this->helpers, 'salt', 'value', 'name', encoded: $this->helpers->base64Url()->encode($json));
+    }
+
+
+    public static function encodingsOfAnotherDisclosure(): \Iterator
+    {
+        yield 'salt' => ['["pepper","name","value"]'];
+        yield 'name' => ['["salt","iss","value"]'];
+        yield 'value' => ['["salt","name","other"]'];
+        yield 'no name' => ['["salt","value"]'];
+    }
+
+
+    #[DataProvider('encodingsOfNoDisclosure')]
+    public function testRefusesAnEncodingWhichIsNone(string $encoded, string $message): void
+    {
+        $this->expectException(SdJwtException::class);
+        $this->expectExceptionMessage($message);
+
+        new Disclosure($this->helpers, 'salt', 'value', 'name', encoded: $encoded);
+    }
+
+
+    public static function encodingsOfNoDisclosure(): \Iterator
+    {
+        yield 'nothing' => ['', 'not base64url encoded'];
+        yield 'another alphabet' => ['WyJz+/', 'not base64url encoded'];
+        yield 'not JSON' => ['WyJz', 'Unable to decode'];
+        // {"0":"salt","1":"name","2":"value"}
+        yield 'an object' => ['eyIwIjoic2FsdCIsIjEiOiJuYW1lIiwiMiI6InZhbHVlIn0', 'not a JSON array'];
     }
 }

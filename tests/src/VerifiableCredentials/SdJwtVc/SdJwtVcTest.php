@@ -7,10 +7,14 @@ namespace SimpleSAML\Test\OpenID\VerifiableCredentials\SdJwtVc;
 use Jose\Component\Signature\JWS;
 use Jose\Component\Signature\Signature;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use SimpleSAML\OpenID\Codebooks\HashAlgorithmsEnum;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\JwsException;
+use SimpleSAML\OpenID\Exceptions\SdJwtVcException;
 use SimpleSAML\OpenID\Factories\ClaimFactory;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Jwks\Factories\JwksDecoratorFactory;
@@ -18,11 +22,22 @@ use SimpleSAML\OpenID\Jws\JwsDecorator;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\SdJwt\Disclosure;
 use SimpleSAML\OpenID\SdJwt\DisclosureBag;
+use SimpleSAML\OpenID\SdJwt\Factories\DisclosureFactory;
 use SimpleSAML\OpenID\SdJwt\KbJwt;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 use SimpleSAML\OpenID\VerifiableCredentials\SdJwtVc\SdJwtVc;
 
 #[CoversClass(SdJwtVc::class)]
+#[UsesClass(Disclosure::class)]
+#[UsesClass(DisclosureBag::class)]
+#[UsesClass(DisclosureFactory::class)]
+#[UsesClass(HashAlgorithmsEnum::class)]
+#[UsesClass(Helpers::class)]
+#[UsesClass(Helpers\Arr::class)]
+#[UsesClass(Helpers\Base64Url::class)]
+#[UsesClass(Helpers\Hash::class)]
+#[UsesClass(Helpers\Json::class)]
+#[UsesClass(Helpers\Type::class)]
 final class SdJwtVcTest extends TestCase
 {
     protected MockObject $signatureMock;
@@ -215,19 +230,130 @@ final class SdJwtVcTest extends TestCase
     }
 
 
-    public function testThrowsOnNonDisclosableClaimCase(): void
+    /**
+     * @param mixed[] $payload Added to the valid one.
+     */
+    protected function sutWithRealHelpers(array $payload, Disclosure ...$disclosures): SdJwtVc
     {
         $this->signatureMock->method('getProtectedHeader')->willReturn($this->sampleHeader);
-        $this->jsonHelperMock->method('decode')->willReturn($this->validPayload);
+        $this->jsonHelperMock->method('decode')->willReturn([...$this->validPayload, ...$payload]);
 
-        $disclosureMock = $this->createMock(Disclosure::class);
-        $disclosureMock->method('getName')->willReturn('iss');
-        $this->disclosureBagMock->method('all')->willReturn(['salt' => $disclosureMock]);
+        $helpersMock = $this->createMock(Helpers::class);
+        $helpersMock->method('json')->willReturn($this->jsonHelperMock);
+        $helpersMock->method('type')->willReturn(new Helpers\Type());
+        $helpersMock->method('arr')->willReturn(new Helpers\Arr());
+
+        return $this->sut(helpers: $helpersMock, disclosureBag: new DisclosureBag(...$disclosures));
+    }
+
+
+    #[DataProvider('nonDisclosableClaims')]
+    public function testRefusesADisclosureOfATopLevelClaimWhichCanNotBeDisclosed(string $name): void
+    {
+        $disclosure = new Disclosure(new Helpers(), 'salt', 'value', $name);
 
         $this->expectException(JwsException::class);
-        $this->expectExceptionMessage('not selectively disclosable');
-        $this->expectExceptionMessage('iss');
-        $this->sut();
+        $this->expectExceptionMessage('not selectively disclosable: ' . $name);
+
+        $this->sutWithRealHelpers(['_sd' => ['decoy', $disclosure->getDigest()]], $disclosure);
+    }
+
+
+    public static function nonDisclosableClaims(): \Iterator
+    {
+        foreach (['iss', 'nbf', 'exp', 'cnf', 'vct', 'vct#integrity', 'status'] as $name) {
+            yield $name => [$name];
+        }
+    }
+
+
+    /**
+     * The digest is that of the received encoding with the algorithm the token names, whatever the disclosure's own is,
+     * and without one in the token it is SHA-256.
+     */
+    public function testRecognizesTheDigestOfAReceivedDisclosure(): void
+    {
+        $encoded = (new Helpers())->base64Url()->encode('[ "salt", "vct#integrity", "sha256-x" ]');
+        $disclosure = (new DisclosureFactory(new Helpers()))->fromEncoded($encoded);
+        $digestWith = static fn(string $algorithm): string => rtrim(
+            strtr(base64_encode(hash($algorithm, $encoded, true)), '+/', '-_'),
+            '=',
+        );
+
+        try {
+            $this->sutWithRealHelpers(['_sd_alg' => 'sha-384', '_sd' => [$digestWith('sha384')]], $disclosure);
+            $this->fail('Took a disclosure of vct#integrity.');
+        } catch (JwsException $jwsException) {
+            $this->assertStringContainsString('vct#integrity', $jwsException->getMessage());
+        }
+
+        $this->setUp();
+        unset($this->validPayload['_sd_alg']);
+
+        $this->expectException(JwsException::class);
+        $this->expectExceptionMessage('vct#integrity');
+
+        $this->sutWithRealHelpers(['_sd' => [$digestWith('sha256')]], new Disclosure(
+            new Helpers(),
+            'salt',
+            'sha256-x',
+            'vct#integrity',
+            selectiveDisclosureAlgorithm: HashAlgorithmsEnum::SHA_512,
+            encoded: $encoded,
+        ));
+    }
+
+
+    /**
+     * The bag is one its holder can add to.
+     */
+    public function testRefusesToSendADisclosureAddedLaterWhichCanNotBeDisclosed(): void
+    {
+        $name = new Disclosure(new Helpers(), 'salt', 'Möbius', 'family_name');
+        $status = new Disclosure(new Helpers(), 'salt2', 'valid', 'status');
+        $sut = $this->sutWithRealHelpers(['_sd' => [$name->getDigest(), $status->getDigest()]], $name);
+
+        $this->assertStringEndsWith('~' . $name->getEncoded() . '~', $sut->getToken());
+
+        $sut->getDisclosureBag()?->add($status);
+
+        $this->expectException(SdJwtVcException::class);
+        $this->expectExceptionMessage('not selectively disclosable: status');
+
+        $sut->getToken();
+    }
+
+
+    public function testTakesADisclosureOfANestedClaimWithTheSameName(): void
+    {
+        $status = new Disclosure(new Helpers(), 'salt', 'resident', 'status', ['address']);
+        $name = new Disclosure(new Helpers(), 'salt2', 'Möbius', 'family_name');
+
+        $this->assertInstanceOf(SdJwtVc::class, $this->sutWithRealHelpers([
+            '_sd' => [$name->getDigest()],
+            'address' => ['_sd' => [$status->getDigest()]],
+        ], $status, $name));
+    }
+
+
+    /**
+     * @param mixed[] $payload
+     */
+    #[DataProvider('digestsInNonDisclosableClaims')]
+    public function testRefusesADigestInAClaimWhichCanNotBeDisclosed(array $payload, string $name): void
+    {
+        $this->expectException(JwsException::class);
+        $this->expectExceptionMessage('not selectively disclosable: ' . $name);
+
+        $this->sutWithRealHelpers($payload, new Disclosure(new Helpers(), 'salt', 'Möbius', 'family_name'));
+    }
+
+
+    public static function digestsInNonDisclosableClaims(): \Iterator
+    {
+        yield 'a member' => [['cnf' => ['_sd' => ['digest'], 'kid' => 'key']], 'cnf'];
+        yield 'a member further down' => [['cnf' => ['jwk' => ['kty' => 'EC', '_sd' => ['digest']]]], 'cnf'];
+        yield 'an element' => [['status' => ['lists' => [1, ['...' => 'digest']]]], 'status'];
     }
 
 

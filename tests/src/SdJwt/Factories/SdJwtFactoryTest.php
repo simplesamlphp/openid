@@ -7,6 +7,7 @@ namespace SimpleSAML\Test\OpenID\SdJwt\Factories;
 use Jose\Component\Signature\JWS;
 use Jose\Component\Signature\Signature;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -14,6 +15,7 @@ use SimpleSAML\OpenID\Algorithms\SignatureAlgorithmEnum;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\HashAlgorithmsEnum;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
+use SimpleSAML\OpenID\Exceptions\SdJwtException;
 use SimpleSAML\OpenID\Factories\ClaimFactory;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Jwks\Factories\JwksDecoratorFactory;
@@ -217,5 +219,195 @@ final class SdJwtFactoryTest extends TestCase
         $this->assertArrayHasKey(ClaimsEnum::_Sd->value, $payload);
         $this->assertNotEmpty($payload[ClaimsEnum::_Sd->value]);
         $this->assertContains('TZjouOTrBKEwUNjNDs9yeMzBoQn8FFLPaJjRRmAtwrM', $payload[ClaimsEnum::_Sd->value]);
+    }
+
+
+    /**
+     * A token has one _sd_alg for all its disclosures, whichever algorithm each was built with.
+     */
+    public function testComputesEachDigestWithTheAlgorithmItNames(): void
+    {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+        $property = $disclosureFactory->build(value: 'Möbius', name: 'family_name');
+        $element = $disclosureFactory->build(value: 'FR', path: ['nationalities']);
+
+        $payload = $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory)->updatePayloadWithDisclosures(
+            [],
+            new DisclosureBag($property, $element),
+            HashAlgorithmsEnum::SHA_512,
+        );
+
+        $digestOf = static fn(Disclosure $disclosure): string => rtrim(
+            strtr(base64_encode(hash('sha512', $disclosure->getEncoded(), true)), '+/', '-_'),
+            '=',
+        );
+
+        $this->assertSame('sha-512', $payload[ClaimsEnum::_SdAlg->value]);
+        $this->assertContains($digestOf($property), $payload[ClaimsEnum::_Sd->value]);
+        $this->assertContains(['...' => $digestOf($element)], $payload['nationalities']);
+    }
+
+
+    public function testRefusesAnArrayElementWithoutThePathOfItsArray(): void
+    {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+        $received = $disclosureFactory->fromEncoded($helpers->base64Url()->encode('["salt","FR"]'));
+
+        $this->expectException(SdJwtException::class);
+        $this->expectExceptionMessage('path of its array');
+
+        $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory)->updatePayloadWithDisclosures(
+            ['vct' => 'type'],
+            new DisclosureBag($received),
+            HashAlgorithmsEnum::SHA_256,
+        );
+    }
+
+
+    public function testKeepsAnObjectWhoseMembersAreNamedLikeIndexes(): void
+    {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+
+        $payload = $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory)->updatePayloadWithDisclosures(
+            ['kept' => ['a', 'b'], 'plain' => ['0' => ['q' => 'r']], 'places' => [[]]],
+            new DisclosureBag(
+                $disclosureFactory->build(value: 'Paris', name: 'city', path: ['address', '0', '0']),
+                $disclosureFactory->build(value: 'FR', name: 'country', path: ['address', '0', '0']),
+                $disclosureFactory->build(value: 'Lyon', name: 'city', path: ['address', '0', '1']),
+                $disclosureFactory->build(value: 'admin', path: ['roles', '0']),
+                $disclosureFactory->build(value: 'Rome', name: 'city', path: ['places', 0]),
+                $disclosureFactory->build(value: 'x', name: 'y', path: ['plain', '0']),
+                $disclosureFactory->build(value: 'z', name: 'y', path: ["\0nul", "\0nul"]),
+            ),
+            HashAlgorithmsEnum::SHA_256,
+        );
+
+        $json = json_encode($payload, JSON_THROW_ON_ERROR);
+        // Each list of digests, with its decoys, down to its brackets.
+        $json = preg_replace('~\[(?:(?:"[\w-]{43}"|\{"\.\.\.":"[\w-]{43}"\}),?)+\]~', '[]', $json);
+
+        $this->assertSame(
+            '{"kept":["a","b"],"plain":{"0":{"q":"r","_sd":[]}},"places":[{"_sd":[]}],"_sd_alg":"sha-256",' .
+            '"address":{"0":{"0":{"_sd":[]},"1":{"_sd":[]}}},"roles":{"0":[]},' .
+            '"\u0000nul":{"\u0000nul":{"_sd":[]}}}',
+            $json,
+        );
+    }
+
+
+    #[DataProvider('payloadsWithoutTheElement')]
+    public function testRefusesAPathOverAnArrayElementWhichThePayloadDoesNotHave(
+        array $payload,
+        bool $isArray = true,
+    ): void {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+
+        $this->expectException(SdJwtException::class);
+        $this->expectExceptionMessage('has the array element 1');
+
+        $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory)->updatePayloadWithDisclosures(
+            $payload,
+            // The digests of the first two, and their decoys, are elements as well.
+            new DisclosureBag(
+                ...$isArray ? [
+                    $disclosureFactory->build(value: 'FR', path: ['places']),
+                    $disclosureFactory->build(value: 'HR', path: ['places']),
+                ] : [],
+                ...[$disclosureFactory->build(value: 'Paris', name: 'city', path: ['places', 1])],
+            ),
+            HashAlgorithmsEnum::SHA_256,
+        );
+    }
+
+
+    public static function payloadsWithoutTheElement(): \Iterator
+    {
+        yield 'no array' => [[]];
+        yield 'fewer elements' => [['places' => [[]]]];
+        yield 'an object with a member of that name' => [['places' => ['0' => [], '2' => [], '1' => []]], false];
+        yield 'an object made one' => [['places' => (object)['0' => [], '1' => []]], false];
+        yield 'a string' => [['places' => 'Paris'], false];
+        yield 'the digest of another disclosure' => [['places' => [[], ['...' => 'digest']]]];
+        yield 'the digest of another, as an object' => [['places' => [[], (object)['...' => 'digest']]]];
+    }
+
+
+    #[DataProvider('valuesWhichAreNoArray')]
+    public function testRefusesAnArrayElementWhereThePayloadHasNoArray(mixed $value): void
+    {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+
+        $this->expectException(SdJwtException::class);
+        $this->expectExceptionMessage('"place.codes", does not lead to an array');
+
+        $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory)->updatePayloadWithDisclosures(
+            ['place' => ['codes' => $value]],
+            new DisclosureBag($disclosureFactory->build(value: 'FR', path: ['place', 'codes'])),
+            HashAlgorithmsEnum::SHA_256,
+        );
+    }
+
+
+    public static function valuesWhichAreNoArray(): \Iterator
+    {
+        yield 'an object' => [(object)['a' => 1]];
+        yield 'an object with names like indexes' => [(object)['0' => 'a']];
+        yield 'an empty object' => [new \stdClass()];
+        yield 'an object as an array' => [['a' => 1]];
+        yield 'a string' => ['FR'];
+    }
+
+
+    public function testTakesThePayloadItReturned(): void
+    {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+        $sut = $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory);
+        $payload = ['places' => (object)['0' => (object)['kept' => 'x']]];
+        $disclosures = [
+            $disclosureFactory->build(value: 'Paris', name: 'city', path: ['places', '0']),
+            $disclosureFactory->build(value: 'FR', name: 'country', path: ['places', '0']),
+        ];
+        $updated = $payload;
+
+        foreach ($disclosures as $disclosure) {
+            $updated = $sut->updatePayloadWithDisclosures(
+                $updated,
+                new DisclosureBag($disclosure),
+                HashAlgorithmsEnum::SHA_256,
+            );
+        }
+
+        $this->assertEquals(['places' => (object)['0' => (object)['kept' => 'x']]], $payload);
+
+        $place = json_decode(json_encode($updated, JSON_THROW_ON_ERROR))->places->{'0'};
+        $this->assertSame('x', $place->kept);
+
+        foreach ($disclosures as $disclosure) {
+            $this->assertContains($disclosure->getDigest(), $place->_sd);
+        }
+    }
+
+
+    public function testWritesIntoNothingElseWhichSharesAnArray(): void
+    {
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+        $shared = [['kept' => 'x']];
+
+        $payload = $this->sut(helpers: $helpers, disclosureFactory: $disclosureFactory)->updatePayloadWithDisclosures(
+            ['named' => &$shared, 'plain' => &$shared],
+            new DisclosureBag($disclosureFactory->build(value: 'Paris', name: 'city', path: ['named', '0'])),
+            HashAlgorithmsEnum::SHA_256,
+        );
+
+        $this->assertSame([['kept' => 'x']], $shared);
+        $this->assertSame([['kept' => 'x']], $payload['plain']);
+        $this->assertInstanceOf(\stdClass::class, $payload['named']);
     }
 }

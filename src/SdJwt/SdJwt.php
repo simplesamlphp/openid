@@ -95,8 +95,7 @@ class SdJwt extends ParsedJws
 
     /**
      * @param \SimpleSAML\OpenID\SdJwt\DisclosureBag|null $disclosureBag If provided, only disclosures with matching
-     * salts will be included.
-     * @throws \JsonException
+     * salts will be included. It only selects: what is included are this token's own disclosures, which were checked.
      */
     public function getToken(
         JwsSerializerEnum $jwsSerializerEnum = JwsSerializerEnum::Compact,
@@ -107,16 +106,15 @@ class SdJwt extends ParsedJws
         $disclosures = $this->disclosureBag?->all() ?? [];
 
         if ($disclosureBag instanceof DisclosureBag) {
-            $disclosures = array_filter(
-                $disclosureBag->all(),
-                fn (Disclosure $disclosure): bool => array_key_exists($disclosure->getSalt(), $disclosures),
+            // In the order of that bag.
+            $disclosures = array_replace(
+                array_intersect_key($disclosureBag->all(), $disclosures),
+                array_intersect_key($disclosures, $disclosureBag->all()),
             );
         }
 
         foreach ($disclosures as $disclosure) {
-            $token .= $this->helpers->base64Url()->encode(
-                $this->helpers->json()->encode($disclosure->jsonSerialize()),
-            ) . self::TILDE;
+            $token .= $disclosure->getEncoded() . self::TILDE;
         }
 
         if ($this->kbJwt instanceof KbJwt) {

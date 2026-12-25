@@ -17,11 +17,19 @@ use SimpleSAML\OpenID\Jws\JwsDecorator;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\SdJwt\Disclosure;
 use SimpleSAML\OpenID\SdJwt\DisclosureBag;
+use SimpleSAML\OpenID\SdJwt\Factories\DisclosureFactory;
 use SimpleSAML\OpenID\SdJwt\KbJwt;
 use SimpleSAML\OpenID\SdJwt\SdJwt;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 
 #[\PHPUnit\Framework\Attributes\CoversClass(SdJwt::class)]
+#[\PHPUnit\Framework\Attributes\UsesClass(Disclosure::class)]
+#[\PHPUnit\Framework\Attributes\UsesClass(DisclosureBag::class)]
+#[\PHPUnit\Framework\Attributes\UsesClass(DisclosureFactory::class)]
+#[\PHPUnit\Framework\Attributes\UsesClass(Helpers::class)]
+#[\PHPUnit\Framework\Attributes\UsesClass(Helpers\Base64Url::class)]
+#[\PHPUnit\Framework\Attributes\UsesClass(Helpers\Json::class)]
+#[\PHPUnit\Framework\Attributes\UsesClass(Helpers\Type::class)]
 final class SdJwtTest extends TestCase
 {
     protected MockObject $signatureMock;
@@ -277,5 +285,41 @@ final class SdJwtTest extends TestCase
 
         // We don't do full token generation in tests, so we expect an empty string here.
         $this->assertEmpty($this->sut()->getUndisclosedToken());
+    }
+
+
+    /**
+     * A bag given to getToken() selects by salt. It can not put other bytes in the token than those which were checked.
+     */
+    public function testSendsItsOwnDisclosuresWhicheverBagSelectsThem(): void
+    {
+        $this->signatureMock->method('getProtectedHeader')->willReturn($this->sampleHeader);
+        $this->jsonHelperMock->method('decode')->willReturn($this->validPayload);
+
+        $helpers = new Helpers();
+        $disclosureFactory = new DisclosureFactory($helpers);
+        $received = $helpers->base64Url()->encode('[ "first", "name", "value" ]');
+        $second = $disclosureFactory->build('value', 'other_name', '2');
+
+        $sut = $this->sut(
+            disclosureBag: new DisclosureBag($disclosureFactory->fromEncoded($received), $second),
+            kbJwt: $this->kbJwtMock,
+        );
+
+        $this->assertSame('~' . $received . '~' . $second->getEncoded() . '~', $sut->getToken());
+        $this->assertSame(
+            '~' . $second->getEncoded() . '~' . $received . '~',
+            $sut->getToken(disclosureBag: new DisclosureBag(
+                $second,
+                $disclosureFactory->build('value', 'name', 'first'),
+            )),
+        );
+        $this->assertSame('~' . $received . '~', $sut->getToken(disclosureBag: new DisclosureBag(
+            $disclosureFactory->build('value', 'name', 'first'),
+        )));
+        $this->assertSame('~' . $second->getEncoded() . '~', $sut->getToken(disclosureBag: new DisclosureBag(
+            $disclosureFactory->build('changed', 'iss', '2'),
+            $disclosureFactory->build('value', 'name', 'unknown'),
+        )));
     }
 }

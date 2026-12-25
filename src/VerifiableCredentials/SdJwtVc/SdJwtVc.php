@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace SimpleSAML\OpenID\VerifiableCredentials\SdJwtVc;
 
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
+use SimpleSAML\OpenID\Codebooks\HashAlgorithmsEnum;
 use SimpleSAML\OpenID\Codebooks\JwtTypesEnum;
 use SimpleSAML\OpenID\Exceptions\SdJwtVcException;
-use SimpleSAML\OpenID\SdJwt\Disclosure;
 use SimpleSAML\OpenID\SdJwt\DisclosureBag;
 use SimpleSAML\OpenID\SdJwt\SdJwt;
+use SimpleSAML\OpenID\Serializers\JwsSerializerEnum;
 
 /**
  * @see \SimpleSAML\Test\OpenID\VerifiableCredentials\SdJwtVc\SdJwtVcTest
@@ -17,7 +18,10 @@ use SimpleSAML\OpenID\SdJwt\SdJwt;
 class SdJwtVc extends SdJwt
 {
     /**
-     * As per https://datatracker.ietf.org/doc/html/draft-ietf-oauth-sd-jwt-vc#section-3.2.2.2
+     * Claims at the top level of the payload which can't be selectively disclosed. A claim with one of these names
+     * further down, such as the status in an address, is another claim.
+     *
+     * As per https://datatracker.ietf.org/doc/html/draft-ietf-oauth-sd-jwt-vc-13#section-3.2.2.2
      * @var string[]
      */
     public const NON_SELECTIVELY_DISCLOSABLE_CLAIMS = [
@@ -26,6 +30,7 @@ class SdJwtVc extends SdJwt
         ClaimsEnum::Exp->value,
         ClaimsEnum::Cnf->value,
         ClaimsEnum::Vct->value,
+        ClaimsEnum::VctIntegrity->value,
         ClaimsEnum::Status->value,
     ];
 
@@ -60,20 +65,63 @@ class SdJwtVc extends SdJwt
 
 
     /**
-     * @throws \SimpleSAML\OpenID\Exceptions\SdJwtVcException
+     * The claims are checked again, since a disclosure may have been added to the bag after the credential was made.
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\OpenIdException
+     */
+    public function getToken(
+        JwsSerializerEnum $jwsSerializerEnum = JwsSerializerEnum::Compact,
+        ?int $signatureIndex = null,
+        ?DisclosureBag $disclosureBag = null,
+    ): string {
+        $this->ensureNonSelectivelyDisclosableClaims();
+
+        return parent::getToken($jwsSerializerEnum, $signatureIndex, $disclosureBag);
+    }
+
+
+    /**
+     * A disclosure is of a top level claim if the token has its digest at the top level. Its path isn't asked: it is
+     * not a part of the disclosure, so that of a received one may not be known.
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\OpenIdException
      */
     protected function ensureNonSelectivelyDisclosableClaims(): void
     {
-        if (! $this->disclosureBag instanceof DisclosureBag) {
-            return;
+        $nonDisclosableClaims = [];
+
+        $topLevelDigests = $this->getPayloadClaim(ClaimsEnum::_Sd->value);
+        $topLevelDigests = is_array($topLevelDigests) ? $topLevelDigests : [];
+
+        foreach ($this->disclosureBag?->all() ?? [] as $disclosure) {
+            $name = $disclosure->getName();
+
+            if (!in_array($name, self::NON_SELECTIVELY_DISCLOSABLE_CLAIMS, true)) {
+                continue;
+            }
+
+            // The default is that of RFC 9901, section 4.1.1.
+            $digest = $disclosure->getDigest(
+                $this->getSelectiveDisclosureAlgorithm() ?? HashAlgorithmsEnum::SHA_256,
+            );
+
+            if (in_array($digest, $topLevelDigests, true)) {
+                $nonDisclosableClaims[] = $name;
+            }
         }
 
-        $disclosureNames = array_filter(array_map(
-            fn (Disclosure $disclosure): ?string => $disclosure->getName(),
-            $this->disclosureBag->all(),
-        ));
+        // Nor can a part of such a claim be: neither a member of an object in it, nor an element of an array.
+        foreach (self::NON_SELECTIVELY_DISCLOSABLE_CLAIMS as $claimName) {
+            $claimValue = $this->getPayloadClaim($claimName);
 
-        $nonDisclosableClaims = array_intersect($disclosureNames, self::NON_SELECTIVELY_DISCLOSABLE_CLAIMS);
+            if (
+                is_array($claimValue) &&
+                ($this->helpers->arr()->containsKey($claimValue, ClaimsEnum::_Sd->value) ||
+                $this->helpers->arr()->containsKey($claimValue, ClaimsEnum::DotDotDot->value))
+            ) {
+                $nonDisclosableClaims[] = $claimName;
+            }
+        }
 
         if ($nonDisclosableClaims !== []) {
             throw new SdJwtVcException(

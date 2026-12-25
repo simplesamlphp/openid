@@ -8,6 +8,56 @@ it moves.
 Purely additive API — a new class, a new optional argument with a default that
 preserves the old behaviour — is not listed here.
 
+## 0.15.0
+
+### Which claims of an SD-JWT VC can't be selectively disclosed
+
+`VerifiableCredentials\SdJwtVc\SdJwtVc` refused a disclosure named `iss`, `nbf`,
+`exp`, `cnf`, `vct` or `status` wherever its claim was. SD-JWT VC protects these
+claims at the top level of the payload only, so:
+
+- a nested claim with such a name, for example `status` in an `address`, can now
+  be disclosed;
+- `vct#integrity` is refused as well;
+- a token with the digest of a disclosure inside one of these claims, for example
+  an `_sd` in `cnf`, is refused, with or without a disclosure for it.
+
+A disclosure is one of the top level if its digest is in the `_sd` there. The
+path it was built with does not matter.
+
+### The digests and the bytes of the disclosures of an SD-JWT
+
+- `SdJwt\Factories\SdJwtFactory` and the factories based on it compute every
+  digest with the algorithm they write as `_sd_alg`. They used the algorithm each
+  disclosure was built with, so with two different ones a verifier could not
+  match the disclosure.
+- `SdJwt\SdJwt::getToken()` sends the token's own disclosures. A disclosure bag
+  given to it selects them by salt, as before, but the ones in that bag were sent
+  in their place.
+
+### An object whose members are named like indexes
+
+A string in the `path` of a disclosure is the name of a member. If all members of
+an object on the path were named `0`, `1` and so on, the token had an array there.
+It now has an object, which is a `stdClass` in what
+`SdJwt\Factories\SdJwtFactory::updatePayloadWithDisclosures()` returns.
+
+For the element of an array, use an integer. The payload has to have that element,
+if need be an empty one to put the digests into, or the factories throw an
+`SdJwtException`. They made up a missing element, and an object in place of the
+array if it was not the next one. They also throw if the path of the disclosure of
+an array element leads to a value which is not an array.
+
+### For subclasses
+
+- `VerifiableCredentials\ClaimsPathPointerResolver::forJsonBased()` takes a
+  `stdClass` as well as an array. A subclass which overrides it with a parameter
+  of type `array` fails to load.
+- `SdJwt\Disclosure::getDigest()` and `getDigestRepresentation()` take an optional
+  `HashAlgorithmsEnum`. A subclass which overrides one without it fails to load.
+- `SdJwt\Disclosure` has a protected array `$digests`, one digest for each
+  algorithm, in place of `$digest`.
+
 ## 0.13.0
 
 ### A did:jwk value is generated from a public key only

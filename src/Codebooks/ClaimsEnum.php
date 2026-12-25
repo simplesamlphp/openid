@@ -606,6 +606,8 @@ enum ClaimsEnum: string
     // VerifiableCredentialType
     case Vct = 'vct';
 
+    case VctIntegrity = 'vct#integrity';
+
     case VerificationMethod = 'verificationMethod';
 
     // X509certificateChain
