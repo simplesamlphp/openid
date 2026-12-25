@@ -93,7 +93,8 @@ class MapValue implements CborValueInterface, Countable
 
 
     /**
-     * Without what the keys are found under, which another PHP process has another secret for.
+     * Without what the keys are found under, which another PHP process has another secret for. The entries are all
+     * there is: a subclass with properties of its own has to write and restore them itself.
      *
      * @return list<\SimpleSAML\OpenID\Cbor\Values\MapEntry>
      */

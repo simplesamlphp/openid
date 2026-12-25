@@ -277,6 +277,7 @@ final class CertificateDetailsTest extends TestCase
         $der = $this->tbsCertificate($this->key, Name::create(...$attributes))
             ->sign(ECDSAWithSHA256AlgorithmIdentifier::create(), $this->key)
             ->toDER();
+        $subjectAttributes = $this->read($der)->getSubjectAttributes();
 
         $this->assertEquals(
             [
@@ -284,8 +285,10 @@ final class CertificateDetailsTest extends TestCase
                 new NameAttribute(NameAttribute::OID_ORGANIZATION, 'Org', 19),
                 new NameAttribute(NameAttribute::OID_ORGANIZATION, null, 20),
             ],
-            $this->read($der)->getSubjectAttributes(),
+            $subjectAttributes,
         );
+        // Which assertEquals() takes for an empty string.
+        $this->assertNull($subjectAttributes[2]->text);
     }
 
 

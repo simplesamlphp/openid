@@ -166,7 +166,8 @@ The signature covers the certificate itself only when the message has an `x5t`,
 when its `x5chain` is protected, or when the certificate is in the external data.
 Otherwise it covers the key alone, and another certificate of the same key can
 have been put in its place. If the names or the extensions of the certificate
-matter to you, refuse a message with neither:
+matter to you, and you do not pass the certificate in `externalAad`, refuse a
+message with neither of the other two:
 
 ```php
 use SimpleSAML\OpenID\Cose\HeaderParameterEnum;
@@ -192,7 +193,9 @@ header parameter has to be in the protected header, with a SHA-256 hash, next to
 an `x5chain` whose first certificate it is the hash of. A critical header
 parameter (`crit`) the library does not process refuses the message, unless its
 label is among the `processedLabels` the caller says it processes itself. That
-goes for `x5chain` too, whose certificates are the caller's to validate.
+goes for `x5chain` too, whose certificates are the caller's to validate. A
+countersignature (label 7) refuses the message in the same way, also when `crit`
+does not list it, since RFC 9052 has new implementations understand it.
 
 Not supported: messages with a detached payload, and every COSE structure other
 than `COSE_Sign1` and `COSE_Key`.

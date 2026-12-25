@@ -24,7 +24,8 @@ class KeyAttestationFactory extends ParsedJwsFactory
 {
     /**
      * The longest token fromCompactToken() reads unless told otherwise, in bytes: 256 KiB, room for some hundred
-     * attested RSA keys and a certificate chain.
+     * attested RSA keys and a certificate chain. It bounds the time too: the names of the members of a JSON object can
+     * be chosen so that PHP takes time with the square of their number, at this length about a third of a second.
      */
     public const DEFAULT_MAX_TOKEN_LENGTH = 262144;
 

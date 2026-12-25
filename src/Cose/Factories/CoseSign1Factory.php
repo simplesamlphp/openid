@@ -131,6 +131,7 @@ class CoseSign1Factory
      */
     public function sign(
         string $payload,
+        #[\SensitiveParameter]
         JwkDecorator $signingKey,
         ?CertificateChain $x5chain = null,
         bool $hasX5t = true,

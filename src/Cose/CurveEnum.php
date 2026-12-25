@@ -160,7 +160,7 @@ enum CurveEnum: string
      * curves with two coordinates an integer from 1 to below the order of the generator. A larger one would be the
      * same key as its remainder.
      */
-    public function hasPrivateKey(string $privateKey): bool
+    public function hasPrivateKey(#[\SensitiveParameter] string $privateKey): bool
     {
         if (strlen($privateKey) !== $this->getOctets()) {
             return false;

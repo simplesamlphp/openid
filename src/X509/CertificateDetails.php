@@ -41,7 +41,7 @@ class CertificateDetails
 
     /**
      * The version as it is called, which is one more than the number it is encoded as. A certificate with extensions
-     * has to have version 3 (RFC 5280 section 4.1.2.1), and is read with another one too.
+     * has to have version 3 (RFC 5280 section 4.1.2.1), and is read with another one too, also one over 3.
      *
      * @throws \SimpleSAML\OpenID\Exceptions\X509Exception
      */
@@ -264,9 +264,9 @@ class CertificateDetails
 
 
     /**
-     * How many intermediate certificates may follow this one in a path, not counting self-issued ones, as the basic
-     * constraints extension says; null when it sets no limit, and without the extension.
-     * Certificate::isCertificateAuthority() tells the rest of it.
+     * The limit the basic constraints extension states for the intermediate certificates which follow this one in a
+     * path, not counting self-issued ones; null when it states none, and without the extension. A certificate can state
+     * one and not be a CA's, whose certificates nothing may follow: Certificate::isCertificateAuthority() tells that.
      *
      * @throws \SimpleSAML\OpenID\Exceptions\X509Exception
      */

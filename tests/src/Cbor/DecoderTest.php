@@ -343,6 +343,15 @@ final class DecoderTest extends TestCase
     }
 
 
+    /**
+     * What a COSE_Sign1 looks like is for the COSE classes to say.
+     */
+    public function testTakesAnyContentOfACoseSign1Tag(): void
+    {
+        $this->assertEquals(new TaggedValue(TagEnum::CoseSign1, self::int(1)), $this->decode('d201'));
+    }
+
+
     public function testReadsAFullDate(): void
     {
         $value = $this->decode('d903ec6a313934302d31302d3039');
@@ -445,5 +454,41 @@ final class DecoderTest extends TestCase
         $this->expectExceptionMessage('more than 3 data items');
 
         $decoder->decode("\x01", $budget);
+    }
+
+
+    public function testSpendsTheTagsOfAGivenBudgetAcrossCalls(): void
+    {
+        $decoder = new Decoder(new DecodingLimits(maxTags: 1));
+        $budget = $decoder->newBudget();
+        $decoder->decode("\xd2\x01", $budget);
+
+        $this->expectException(CborException::class);
+        $this->expectExceptionMessage('more than 1 tags');
+
+        $decoder->decode("\xd2\x01", $budget);
+    }
+
+
+    /**
+     * The octets count before the first is read, so those of data which is refused are spent as well.
+     */
+    public function testSpendsTheOctetsOfRefusedData(): void
+    {
+        $decoder = new Decoder(new DecodingLimits(maxBytes: 2));
+        $budget = $decoder->newBudget();
+        $messages = [];
+
+        foreach (["\x01\x01", "\x01"] as $bytes) {
+            try {
+                $decoder->decode($bytes, $budget);
+            } catch (CborException $cborException) {
+                $messages[] = $cborException->getMessage();
+            }
+        }
+
+        $this->assertCount(2, $messages);
+        $this->assertStringNotContainsString('more than 2 octets', $messages[0]);
+        $this->assertStringContainsString('more than 2 octets', $messages[1]);
     }
 }

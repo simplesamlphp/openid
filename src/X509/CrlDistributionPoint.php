@@ -13,7 +13,8 @@ class CrlDistributionPoint
      * @param list<string> $uris The URIs of its full name.
      * @param bool $hasOtherNames Whether it has another name, beside a URI or instead of one: one of another type, or
      * one relative to the name of the CRL's issuer.
-     * @param bool $hasReasons Whether it lists reasons for a revocation, to which its CRL is limited then.
+     * @param bool $hasReasons Whether it has a list of reasons for a revocation, to which its CRL is limited then. The
+     * list may be empty.
      * @param bool $hasCrlIssuer Whether it names an issuer of the CRL.
      */
     public function __construct(

@@ -143,7 +143,7 @@ URI, `nonce` as a string and `status` as an object.
 
 - It refuses a token longer than `maxTokenLength` (256 KiB unless given)
   before it decodes any of it, since decoding takes many times the memory of
-  the token.
+  the token, and time with the square of its length for one made for that.
 - It takes the compact serialization only.
 - It refuses a header or a payload which nests deeper than 16 levels.
 - It refuses more attested keys than `maxAttestedKeys` before it checks any of
@@ -152,14 +152,15 @@ URI, `nonce` as a string and `status` as an object.
   `key_storage`, `user_authentication` and the `x5c` header have to be arrays
   and `status` an object.
 
-`fromToken()` takes a token of any length and depth, in any serialization the
-tools are set up with (the compact one by default), with any number of keys, and
-goes by the decoded claims, where an object with the members
-`"0"`, `"1"` and so on is the same as an array.
+`fromToken()` has none of these limits, only those of PHP and of the JOSE library
+on what they decode. It takes any serialization the tools are set up with (the
+compact one by default) and goes by the decoded claims, where an object with the
+members `"0"`, `"1"` and so on is the same as an array.
 
 The rest is the issuer's. The parsing, the reading and the validation of the
 certificates, and the signature check throw; the other checks return a value,
-which the issuer has to act on:
+which the issuer has to act on. `getExpirationTime()` throws too, when the
+attestation, and the leeway after it, has expired since it was parsed:
 
 ```php
 $keyAttestation = $verifiableCredentialTools->keyAttestationFactory()

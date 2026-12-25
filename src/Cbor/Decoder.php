@@ -139,9 +139,11 @@ class Decoder
             throw new CborException('The CBOR data uses a reserved additional information value.');
         }
 
-        $octets = $reader->read(1 << ($additionalInformation - 24));
+        $octets = ltrim($reader->read(1 << ($additionalInformation - 24)), "\0");
+        $octetCount = strlen($octets);
 
-        if (strlen($octets) === PHP_INT_SIZE && ord($octets[0]) > 0x7f) {
+        // More octets than an int has on a PHP with 32 bits only.
+        if ($octetCount > PHP_INT_SIZE || ($octetCount === PHP_INT_SIZE && ord($octets[0]) > 0x7f)) {
             throw new CborException('The CBOR data has an integer or a length PHP has no int for.');
         }
 

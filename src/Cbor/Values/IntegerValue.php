@@ -7,7 +7,8 @@ namespace SimpleSAML\OpenID\Cbor\Values;
 use SimpleSAML\OpenID\Cbor\MajorTypeEnum;
 
 /**
- * An integer PHP has an int for. CBOR's own range is twice as wide on both sides.
+ * An integer PHP has an int for. CBOR's own integers (major types 0 and 1) have a wider range, and bignums (tags 2
+ * and 3) are not supported.
  *
  * @see \SimpleSAML\Test\OpenID\Cbor\Values\IntegerValueTest
  */

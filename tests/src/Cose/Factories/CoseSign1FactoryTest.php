@@ -134,6 +134,34 @@ final class CoseSign1FactoryTest extends TestCase
     }
 
 
+    public function testKeepsThePrivateKeyOutOfTheTraceOfARefusal(): void
+    {
+        $ignoreArguments = ini_set('zend.exception_ignore_args', '0');
+        $arguments = [];
+
+        try {
+            $this->cose->coseSign1Factory()->sign(CoseVectors::PAYLOAD, new JwkDecorator(new JWK([
+                ...CoseVectors::P256_KEY,
+                'y' => CoseVectors::P256_KEY['x'],
+                'd' => CoseVectors::P256_PRIVATE,
+            ])));
+            $this->fail('The key was taken.');
+        } catch (CoseException $coseException) {
+            foreach ($coseException->getTrace() as $frame) {
+                if (str_starts_with($frame['class'] ?? '', 'SimpleSAML\OpenID\Cose\\')) {
+                    $arguments[$frame['function']] = print_r($frame['args'] ?? [], true);
+                }
+            }
+        } finally {
+            ini_set('zend.exception_ignore_args', (string)$ignoreArguments);
+        }
+
+        $this->assertStringContainsString(CoseVectors::PAYLOAD, $arguments['sign'] ?? '');
+        $this->assertStringContainsString('SensitiveParameterValue', $arguments['fromPrivateJwk'] ?? '');
+        $this->assertStringNotContainsString(CoseVectors::P256_PRIVATE, implode('', $arguments));
+    }
+
+
     #[TestWith(['P-256', CoseAlgorithmEnum::ES256])]
     #[TestWith(['P-384', CoseAlgorithmEnum::ES384])]
     #[TestWith(['P-521', CoseAlgorithmEnum::ES512])]

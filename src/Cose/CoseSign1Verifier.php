@@ -45,6 +45,8 @@ class CoseSign1Verifier
      * Returns when the signature verifies, and throws in every other case. Before the signature is checked:
      * - the algorithm has to be in the protected header, and one the key may be used with;
      * - "crit" may list only header parameters which are processed, here or by the caller;
+     * - a countersignature (label 7) may only be there if the caller processes it: RFC 9052 section 3.1 has new
+     *   implementations understand it, since senders may leave it out of "crit";
      * - "x5t" has to be in the protected header, and the hash of the first certificate of "x5chain".
      *
      * RFC 9360 section 2 lets "x5t" be unprotected too, where the certificate is authenticated another way. That is
@@ -52,11 +54,13 @@ class CoseSign1Verifier
      *
      * A message with an "x5chain" that is not protected and no "x5t" is taken, although the signature then does not
      * cover which certificate it is, only the key: whoever passed the message on may have put another certificate of
-     * the same key there. A caller to whom that makes a difference has to ask for an "x5t", or a protected "x5chain".
+     * the same key there. A caller to whom that makes a difference has to ask for an "x5t", or a protected "x5chain",
+     * unless its protocol has the certificate in the external data.
      *
      * @param string $externalAad Data the signature covers that is not in the message (RFC 9052 section 4.3).
-     * @param list<int|string> $processedLabels The labels of the further protected header parameters the caller
-     * processes itself, such as that of "x5chain" when the key comes from the certificates in it.
+     * @param list<int|string> $processedLabels The labels of the further header parameters which "crit" lists, or which
+     * are countersignatures, that the caller processes itself, such as that of "x5chain" when the key comes from the
+     * certificates in it.
      * @throws \SimpleSAML\OpenID\Exceptions\CoseException
      */
     public function verify(
@@ -72,6 +76,13 @@ class CoseSign1Verifier
             if (!in_array($label, [...self::PROCESSED_LABELS, ...$processedLabels], true)) {
                 throw new CoseException('A critical header parameter of a COSE_Sign1 is not supported.');
             }
+        }
+
+        if (
+            !is_null($coseSign1->getHeaderParameter(HeaderParameterEnum::Countersignature->value)) &&
+            !in_array(HeaderParameterEnum::Countersignature->value, $processedLabels, true)
+        ) {
+            throw new CoseException('The countersignature of a COSE_Sign1 is not supported.');
         }
 
         // Both throw when the parameter is there and is not what RFC 9052 section 3.1 and RFC 9360 section 2 have it

@@ -24,7 +24,7 @@ class DecodingLimits
 
     /**
      * The highest $maxDepth taken. Decoder calls itself for each level, so more of them would need more stack than
-     * every PHP has; Xdebug, for one, stops at 256 nested calls by default.
+     * every PHP has; Xdebug, for one, limits how deep calls nest.
      */
     public const HIGHEST_MAX_DEPTH = 64;
 

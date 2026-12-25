@@ -399,6 +399,23 @@ final class CoseSign1VerifierTest extends TestCase
 
 
     /**
+     * RFC 9052 section 3.1: senders may leave it out of "crit", taking it that everyone understands it.
+     */
+    public function testRefusesACountersignatureNobodyProcesses(): void
+    {
+        $countersignature = [7 => new BooleanValue(false)];
+
+        foreach ([$this->signed($countersignature), $this->signed([], $countersignature)] as $message) {
+            $this->assertStringContainsString('countersignature', $this->failure(
+                fn() => $this->verify($message, CoseVectors::P256_KEY),
+            ));
+
+            $this->verify($message, CoseVectors::P256_KEY, '', [7]);
+        }
+    }
+
+
+    /**
      * The certificates are the caller's to validate, so a sender who insists on them is not to be told they were
      * looked at. The certificate hash is checked here.
      */

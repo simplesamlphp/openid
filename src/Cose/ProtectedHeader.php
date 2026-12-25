@@ -26,8 +26,8 @@ class ProtectedHeader
 
 
     /**
-     * The header of a message to sign, in the deterministic encoding, or as an empty byte string when it has no
-     * parameters (RFC 9052 section 3).
+     * The header of a message to sign, in the deterministic encoding, but for an EmbeddedCbor which was decoded: it
+     * keeps the octets it came in. Without parameters it is an empty byte string (RFC 9052 section 3).
      */
     public static function fromParameters(MapValue $parameters): self
     {

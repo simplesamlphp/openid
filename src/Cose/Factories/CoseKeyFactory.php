@@ -142,7 +142,7 @@ class CoseKeyFactory
      * @param array<array-key,mixed> $jwk
      * @throws \SimpleSAML\OpenID\Exceptions\CoseException
      */
-    public function fromPrivateJwk(array $jwk): CoseKey
+    public function fromPrivateJwk(#[\SensitiveParameter] array $jwk): CoseKey
     {
         $privateKey = $jwk['d'] ?? null;
         unset($jwk['d']);
