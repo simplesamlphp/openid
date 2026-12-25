@@ -462,10 +462,12 @@ class CertificateDetails
         foreach ($name->all() as $relativeDistinguishedName) {
             foreach ($relativeDistinguishedName->all() as $attribute) {
                 $element = $attribute->value()->toASN1();
+                // Anything else has a tag number too, which can be that of a string type: a string in parts has it.
+                $string = $element instanceof BaseString ? $element : null;
                 $attributes[] = new NameAttribute(
                     $attribute->oid(),
-                    $element instanceof BaseString ? Asn1Text::decode($element->tag(), $element->string()) : null,
-                    $element->tag(),
+                    $string instanceof BaseString ? Asn1Text::decode($string->tag(), $string->string()) : null,
+                    $string?->tag(),
                 );
             }
         }

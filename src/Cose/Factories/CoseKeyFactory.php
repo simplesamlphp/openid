@@ -102,7 +102,7 @@ class CoseKeyFactory
      *
      * @throws \SimpleSAML\OpenID\Exceptions\CoseException
      */
-    public function fromPublicJwk(mixed $jwk): CoseKey
+    public function fromPublicJwk(#[\SensitiveParameter] mixed $jwk): CoseKey
     {
         $jwk = $this->enforcePublicJwk($jwk);
         $curve = $this->getJwkCurve($jwk);
@@ -119,7 +119,7 @@ class CoseKeyFactory
      *
      * @throws \SimpleSAML\OpenID\Exceptions\CoseException
      */
-    public function fromHolderJwk(mixed $jwk): CoseKey
+    public function fromHolderJwk(#[\SensitiveParameter] mixed $jwk): CoseKey
     {
         $key = $this->fromPublicJwk($jwk);
 
@@ -227,7 +227,7 @@ class CoseKeyFactory
      * @return array<string,mixed>
      * @throws \SimpleSAML\OpenID\Exceptions\CoseException
      */
-    protected function enforcePublicJwk(mixed $jwk): array
+    protected function enforcePublicJwk(#[\SensitiveParameter] mixed $jwk): array
     {
         try {
             return $this->helpers->jwk()->enforcePublicKey($jwk);

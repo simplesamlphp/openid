@@ -173,13 +173,13 @@ class Jwk
      * enforceUsableRsaKey(). Which curve may sign with which algorithm, and the smallest RSA modulus, are
      * enforceKeyFitsSignatureAlgorithm()'s to say.
      *
-     * The refusal does not quote the members it found: as far as this library knows they are attacker-chosen
-     * text, or the private key itself.
+     * The refusal does not quote the members it found, nor does its trace: as far as this library knows they are
+     * attacker-chosen text, or the private key itself.
      *
      * @return array<string,mixed>
      * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
      */
-    public function enforcePublicKey(mixed $jwk, ?string $context = null): array
+    public function enforcePublicKey(#[\SensitiveParameter] mixed $jwk, ?string $context = null): array
     {
         $suffix = is_null($context) ? '' : sprintf(' (%s)', $context);
 

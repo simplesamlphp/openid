@@ -395,4 +395,58 @@ final class CoseKeyFactoryTest extends TestCase
 
         $this->fail('No CoseException was thrown.');
     }
+
+
+    /**
+     * A key given by mistake is refused, and what is secret of it is in none of this library's frames of the refusal,
+     * nor of the exception it came from.
+     *
+     * @param array<string,string> $jwk Its secret members have a value which starts with "secret".
+     */
+    #[DataProvider('keyWithSecretsProvider')]
+    public function testKeepsTheSecretsOfARefusedKeyOutOfTheTrace(string $method, array $jwk): void
+    {
+        $ignoreArguments = ini_set('zend.exception_ignore_args', '0');
+        $arguments = [];
+
+        try {
+            (new CoseKeyFactory(new Helpers()))->{$method}($jwk);
+            $this->fail('The key was taken.');
+        } catch (CoseException $coseException) {
+            foreach ([$coseException, $coseException->getPrevious()] as $exception) {
+                foreach ($exception?->getTrace() ?? [] as $frame) {
+                    if (str_starts_with($frame['class'] ?? '', 'SimpleSAML\OpenID\\')) {
+                        $arguments[] = $frame['function'] . print_r($frame['args'] ?? [], true);
+                    }
+                }
+            }
+        } finally {
+            ini_set('zend.exception_ignore_args', (string)$ignoreArguments);
+        }
+
+        $printed = implode('', $arguments);
+        $this->assertStringContainsString($method, $printed);
+        $this->assertStringContainsString('enforcePublicKey', $printed);
+        $this->assertStringNotContainsString('secret', $printed);
+    }
+
+
+    /**
+     * @return \Iterator<string,array{string,array<string,string>}>
+     */
+    public static function keyWithSecretsProvider(): \Iterator
+    {
+        $rsaKey = ['kty' => 'RSA', 'n' => 'AQAB', 'e' => 'AQAB'];
+
+        foreach (['d', 'p', 'q', 'dp', 'dq', 'qi'] as $member) {
+            $rsaKey[$member] = 'secret-' . $member;
+        }
+
+        $ecKey = [...CoseVectors::P256_KEY, 'd' => 'secret-d'];
+
+        yield 'an RSA key to sign with' => ['fromPrivateJwk', $rsaKey];
+        yield 'a symmetric key to sign with' => ['fromPrivateJwk', ['kty' => 'oct', 'k' => 'secret-k']];
+        yield 'a private key as a public one' => ['fromPublicJwk', $ecKey];
+        yield 'a private key as that of a holder' => ['fromHolderJwk', $ecKey];
+    }
 }

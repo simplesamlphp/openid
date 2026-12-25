@@ -17,6 +17,7 @@ use SimpleSAML\OpenID\X509\CrlDistributionPoint;
 use SimpleSAML\OpenID\X509\Factories\CertificateFactory;
 use SimpleSAML\OpenID\X509\KeyUsageEnum;
 use SimpleSAML\OpenID\X509\NameAttribute;
+use SpomkyLabs\Pki\ASN1\Type\Constructed\ConstructedString;
 use SpomkyLabs\Pki\ASN1\Type\Constructed\Sequence;
 use SpomkyLabs\Pki\ASN1\Type\Primitive\BitString;
 use SpomkyLabs\Pki\ASN1\Type\Primitive\PrintableString;
@@ -289,6 +290,35 @@ final class CertificateDetailsTest extends TestCase
         );
         // Which assertEquals() takes for an empty string.
         $this->assertNull($subjectAttributes[2]->text);
+    }
+
+
+    /**
+     * A string in parts, which BER has and DER does not, has the tag number of its type all the same. OpenSSL takes
+     * one, and pki-framework leaves it as it is in an attribute whose type it does not know.
+     */
+    public function testGivesNoStringTypeOfAnAttributeWhichIsNoString(): void
+    {
+        $organizationIdentifier = '2.5.4.97';
+        $name = Name::create(RDN::create(AttributeTypeAndValue::create(
+            AttributeType::create($organizationIdentifier),
+            UnknownAttributeValue::create(
+                $organizationIdentifier,
+                ConstructedString::create(UTF8String::create('Org')),
+            ),
+        )));
+        $der = $this->tbsCertificate($this->key, $name)
+            ->sign(ECDSAWithSHA256AlgorithmIdentifier::create(), $this->key)
+            ->toDER();
+        // The value as it is in the certificate: a constructed UTF8String with a primitive one in it.
+        $this->assertStringContainsString("\x2c\x05\x0c\x03Org", $der);
+
+        $subjectAttributes = $this->read($der)->getSubjectAttributes();
+
+        $this->assertCount(1, $subjectAttributes);
+        $this->assertSame($organizationIdentifier, $subjectAttributes[0]->oid);
+        $this->assertNull($subjectAttributes[0]->text);
+        $this->assertNull($subjectAttributes[0]->stringType);
     }
 
 

@@ -21,13 +21,13 @@ class NameAttribute
     /**
      * @param string $oid The attribute type.
      * @param ?string $text The value in UTF-8; null when it is not text Asn1Text reads, such as a TeletexString.
-     * @param int $stringType The ASN.1 tag of the value, which for a string is its type: 12 for a UTF8String, 19 for
-     * a PrintableString.
+     * @param ?int $stringType The type of the string the value is, by its ASN.1 tag: 12 for a UTF8String, 19 for a
+     * PrintableString. Null when the value is not one in DER, such as a string in parts.
      */
     public function __construct(
         public readonly string $oid,
         public readonly ?string $text,
-        public readonly int $stringType,
+        public readonly ?int $stringType,
     ) {
     }
 }
