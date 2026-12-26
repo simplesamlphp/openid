@@ -7,6 +7,7 @@ namespace SimpleSAML\OpenID;
 use DateInterval;
 use Psr\Log\LoggerInterface;
 use SimpleSAML\OpenID\Algorithms\AlgorithmManagerDecorator;
+use SimpleSAML\OpenID\Cbor\DecodingLimits;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Factories\AlgorithmManagerDecoratorFactory;
 use SimpleSAML\OpenID\Factories\ClaimFactory;
@@ -25,9 +26,13 @@ use SimpleSAML\OpenID\VerifiableCredentials\Factories\CredentialOfferFactory;
 use SimpleSAML\OpenID\VerifiableCredentials\Factories\KeyAttestationFactory;
 use SimpleSAML\OpenID\VerifiableCredentials\Factories\OpenId4VciProofFactory;
 use SimpleSAML\OpenID\VerifiableCredentials\Factories\TxCodeFactory;
+use SimpleSAML\OpenID\VerifiableCredentials\Mdoc\Factories\IssuerSignedFactory;
+use SimpleSAML\OpenID\VerifiableCredentials\Mdoc\IssuerSignedIntegrityVerifier;
+use SimpleSAML\OpenID\VerifiableCredentials\Mdoc\IssuerSignedParser;
 use SimpleSAML\OpenID\VerifiableCredentials\SdJwtVc\Factories\SdJwtVcFactory;
 use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel\Factories\JwtVcJsonFactory;
 use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel2\Factories\VcSdJwtFactory;
+use SimpleSAML\OpenID\X509\Factories\CertificateFactory;
 
 /**
  * @see \SimpleSAML\Test\OpenID\VerifiableCredentialsTest
@@ -80,12 +85,26 @@ class VerifiableCredentials
 
     protected ?TxCodeFactory $txCodeFactory = null;
 
+    protected ?Cose $cose = null;
 
+    protected ?CertificateFactory $certificateFactory = null;
+
+    protected ?IssuerSignedFactory $issuerSignedFactory = null;
+
+    protected ?IssuerSignedParser $issuerSignedParser = null;
+
+    protected ?IssuerSignedIntegrityVerifier $issuerSignedIntegrityVerifier = null;
+
+
+    /**
+     * @param \SimpleSAML\OpenID\Cbor\DecodingLimits $decodingLimits For reading mdoc credentials.
+     */
     public function __construct(
         protected readonly SupportedSerializers $supportedSerializers = new SupportedSerializers(),
         protected readonly SupportedAlgorithms $supportedAlgorithms = new SupportedAlgorithms(),
         protected readonly ?LoggerInterface $logger = null,
         DateInterval $timestampValidationLeeway = new DateInterval('PT1M'),
+        protected readonly DecodingLimits $decodingLimits = new DecodingLimits(),
     ) {
         $this->timestampValidationLeewayDecorator = $this->dateIntervalDecoratorFactory()
             ->build($timestampValidationLeeway);
@@ -279,5 +298,52 @@ class VerifiableCredentials
     public function txCodeFactory(): TxCodeFactory
     {
         return $this->txCodeFactory ??= new TxCodeFactory();
+    }
+
+
+    /**
+     * The COSE tools mdoc credentials are signed with, and device keys are read with.
+     */
+    public function cose(): Cose
+    {
+        return $this->cose ??= new Cose($this->decodingLimits);
+    }
+
+
+    public function certificateFactory(): CertificateFactory
+    {
+        return $this->certificateFactory ??= new CertificateFactory($this->helpers());
+    }
+
+
+    public function issuerSignedFactory(): IssuerSignedFactory
+    {
+        return $this->issuerSignedFactory ??= new IssuerSignedFactory(
+            $this->cose()->coseSign1Factory(),
+            $this->cose()->coseKeyFactory(),
+            $this->helpers(),
+        );
+    }
+
+
+    public function issuerSignedParser(): IssuerSignedParser
+    {
+        return $this->issuerSignedParser ??= new IssuerSignedParser(
+            $this->cose()->cborDecoder(),
+            $this->cose()->coseSign1Factory(),
+            $this->cose()->coseKeyFactory(),
+            $this->helpers(),
+        );
+    }
+
+
+    public function issuerSignedIntegrityVerifier(): IssuerSignedIntegrityVerifier
+    {
+        return $this->issuerSignedIntegrityVerifier ??= new IssuerSignedIntegrityVerifier(
+            $this->issuerSignedParser(),
+            $this->cose()->coseSign1Verifier(),
+            $this->cose()->coseKeyFactory(),
+            $this->certificateFactory(),
+        );
     }
 }

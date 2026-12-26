@@ -203,6 +203,9 @@ enum ClaimsEnum: string
 
     case DisplayValuesSupported = 'display_values_supported';
 
+    // Credential Issuer metadata, OpenID4VCI 1.0 Appendix A.2.2
+    case Doctype = 'doctype';
+
     case DotDotDot = '...';
 
     // Client metadata, RFC 9449 section 5.2

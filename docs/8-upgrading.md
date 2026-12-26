@@ -8,7 +8,7 @@ it moves.
 Purely additive API — a new class, a new optional argument with a default that
 preserves the old behaviour — is not listed here.
 
-## 0.15.1
+## 0.16.0
 
 ### Disclosures a verifier would refuse
 

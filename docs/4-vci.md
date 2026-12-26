@@ -124,6 +124,144 @@ $verifiableCredential = $verifiableCredentialTools->sdJwtVcFactory()->fromData(
 $token = $verifiableCredential->getToken();
 ```
 
+## Issuing mdoc credentials
+
+An mdoc is a credential in the format of ISO/IEC 18013-5, `mso_mdoc` in
+OpenID4VCI 1.0 Appendix A.2. What a wallet gets is `IssuerSigned`: the data
+elements by namespace, and the issuer's signature over their digests, the document
+type, the key of the wallet and the validity.
+
+```php
+use SimpleSAML\OpenID\Cbor\Values\BooleanValue;
+use SimpleSAML\OpenID\Cbor\Values\FullDate;
+use SimpleSAML\OpenID\Cbor\Values\MapEntry;
+use SimpleSAML\OpenID\Cbor\Values\MapValue;
+use SimpleSAML\OpenID\Cbor\Values\TextString;
+use SimpleSAML\OpenID\VerifiableCredentials\Mdoc\ValidityInfo;
+
+/** @var \SimpleSAML\OpenID\VerifiableCredentials $verifiableCredentialTools */
+
+// The certificate of the signing key, and any between it and the trust anchor,
+// which is left out.
+$x5chain = $verifiableCredentialTools->certificateFactory()->chainFromPem(
+    file_get_contents('/path/to/certificates.pem'),
+);
+
+// The key the wallet proved to hold, as a JWK.
+$deviceKey = $verifiableCredentialTools->cose()->coseKeyFactory()
+    ->fromHolderJwk($holderJwk);
+
+// The data elements by namespace, each value in its CBOR type.
+$dataElements = new MapValue(
+    new MapEntry('org.iso.18013.5.1', new MapValue(
+        new MapEntry('family_name', new TextString('Doe')),
+        new MapEntry('birth_date', new FullDate('1985-03-15')),
+        new MapEntry('age_over_18', new BooleanValue(true)),
+    )),
+);
+
+$now = new DateTimeImmutable();
+
+$issuerSigned = $verifiableCredentialTools->issuerSignedFactory()->fromData(
+    $signingKey, // \SimpleSAML\OpenID\Jwk\JwkDecorator, a private key
+    $x5chain,
+    'org.iso.18013.5.1.mDL',
+    $dataElements,
+    $deviceKey,
+    ValidityInfo::fromDateTimes(
+        signed: $now,
+        validFrom: $now,
+        validUntil: $now->modify('+30 days'),
+    ),
+);
+
+// The value for "credential" in the Credential Response.
+$credential = $issuerSigned->toBase64Url();
+```
+
+The signature algorithm follows from the curve of the key, see
+[Algorithms](11-cbor-cose.md#algorithms). The digests are SHA-256 unless
+`digestAlgorithm` says otherwise; not every reader takes SHA-384.
+
+The factory throws an `MdocException` if:
+
+- the first certificate is not that of the signing key, or a certificate of the
+  chain is self-signed;
+- `signed` or `validUntil` lies outside the validity period of the first
+  certificate;
+- the device key is an Ed25519 one, for the reason `fromHolderJwk()` refuses it;
+- the document type, a namespace or an element identifier is empty, or a namespace
+  has no data elements.
+
+It does not know document types. Whether one has the data elements it needs, in the
+types they are defined with, and whether the certificate is one for the document
+type, is the issuer's to check. Names of your own are best started with a domain
+name in reverse, such as `org.example.membership.1`, so that they are nobody
+else's.
+
+Not supported: a reference to a status list in the mdoc, and authorizations of the
+device key.
+
+### Reading an mdoc
+
+`issuerSignedParser()` reads the same structure, `fromBase64Url()` in the form
+above and `fromCbor()` in octets. It is written for data from anyone, within the
+`DecodingLimits` given to `VerifiableCredentials`.
+
+```php
+$issuerSigned = $verifiableCredentialTools->issuerSignedParser()
+    ->fromBase64Url($credential);
+
+$issuerSigned->getDocType();
+$issuerSigned->getDataElements(); // A MapValue, as the factory takes it.
+$issuerSigned->getMobileSecurityObject()->getValidityInfo()->getValidUntil();
+```
+
+What it says is not verified. `issuerSignedIntegrityVerifier()` checks that the mdoc
+is whole: that it is signed with the key of the certificate it brings, that the
+signature covers each data element, that the certificate is valid as long as the
+mdoc is, and that the mdoc is valid at the given time. It throws an
+`MdocException` otherwise.
+
+```php
+$verifiableCredentialTools->issuerSignedIntegrityVerifier()->verify(
+    $issuerSigned,
+    new DateTimeImmutable(),
+);
+```
+
+This is for an issuer to check what it gives out. **It is not enough to accept an
+mdoc from someone**, since anyone can make one that passes: the certificate is the
+mdoc's own, and is not held to any trust anchor. Neither does it check revocation,
+nor that whoever presents the mdoc has the device key.
+
+## Claims path pointers
+
+`$verifiableCredentialTools->claimsPathPointerResolver()` finds what a claims path
+pointer (OpenID4VCI 1.0 Appendix C) selects in a credential. `forJsonBased()`
+gives the selected values, and `locationsForJsonBased()` where they are.
+
+`forMdoc()` and `locationsForMdoc()` do the same for the data elements of an mdoc.
+Their paths start with the namespace and the element identifier:
+
+```php
+use SimpleSAML\OpenID\Exceptions\ClaimsPathPointerException;
+
+$resolver = $verifiableCredentialTools->claimsPathPointerResolver();
+
+try {
+    [$familyName] = $resolver->forMdoc(
+        $issuerSigned->getDataElements(),
+        ['org.iso.18013.5.1', 'family_name'],
+    );
+} catch (ClaimsPathPointerException) {
+    // The path selects nothing.
+}
+```
+
+`enforcePathForMdoc()` checks a path without an mdoc: it throws a
+`ClaimsPathPointerException` for one which is not of the form a path into an mdoc has.
+
 ## Key attestations
 
 A key attestation (OpenID4VCI 1.0 Appendix D.1, `key-attestation+jwt`) is a
