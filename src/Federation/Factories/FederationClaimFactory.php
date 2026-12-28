@@ -131,7 +131,6 @@ class FederationClaimFactory
         foreach ($trustMarkOwnersClaimData as $trustMarkType => $trustMarkOwnersClaim) {
             $trustMarkOwnersClaim = $this->helpers->type()->ensureArray($trustMarkOwnersClaim);
 
-
             $subject = $trustMarkOwnersClaim[ClaimsEnum::Sub->value] ?? throw new TrustMarkException(
                 'No Subject present in Trust Mark Owners claim.',
             );
@@ -139,10 +138,12 @@ class FederationClaimFactory
                 'No JWKS present in Trust Mark Owners claim.',
             );
 
-            $otherClaims = array_diff_key(
-                $trustMarkOwnersClaim,
-                [ClaimsEnum::TrustMarkType->value => true, ClaimsEnum::TrustMark->value => true],
-            );
+            // The type is the name of the member, whatever is in its value.
+            $otherClaims = array_diff_key($trustMarkOwnersClaim, [
+                ClaimsEnum::Sub->value => true,
+                ClaimsEnum::Jwks->value => true,
+                ClaimsEnum::TrustMarkType->value => true,
+            ]);
 
             $trustMarkOwnersClaimValues[] = $this->buildTrustMarkOwnersClaimValue(
                 $trustMarkType,

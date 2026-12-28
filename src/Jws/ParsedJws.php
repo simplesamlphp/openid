@@ -404,6 +404,55 @@ class ParsedJws
      */
     public function verifyWithKeySet(array $jwks, int $signatureIndex = 0): void
     {
+        $this->verifyWithAnyKeyOf($jwks, $signatureIndex);
+    }
+
+
+    /**
+     * For a token whose specification has the "kid" header parameter name the key: verifies the signature with that
+     * key, and with no other of the set. However many keys there are in the set, only one is tried, and what is wrong
+     * with another one makes no difference (RFC 7517 section 5: it should be ignored).
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     * @phpstan-ignore missingType.iterableValue (JWKS array is validated later)
+     */
+    public function verifyWithKeyNamedInHeader(array $jwks, int $signatureIndex = 0): void
+    {
+        $keyId = $this->getHeader($signatureIndex)[ClaimsEnum::Kid->value] ?? null;
+
+        if (!is_string($keyId) || $keyId === '') {
+            throw new JwsException('No Key ID header parameter, which has to name the key the token is signed with.');
+        }
+
+        $keys = $jwks[ClaimsEnum::Keys->value] ?? null;
+
+        if (!is_array($keys) || !array_is_list($keys) || $keys !== array_filter($keys, is_array(...))) {
+            throw new JwsException('Could not verify JWS signature: the JWKS has no list of keys.');
+        }
+
+        $namedKeys = array_filter(
+            $keys,
+            static fn(array $key): bool => ($key[ClaimsEnum::Kid->value] ?? null) === $keyId,
+        );
+
+        if (count($namedKeys) !== 1) {
+            throw new JwsException(sprintf(
+                'Could not verify JWS signature: %d keys with the Key ID %s in the JWKS, where one is expected.',
+                count($namedKeys),
+                ValueFormatter::format($keyId),
+            ));
+        }
+
+        $this->verifyWithAnyKeyOf([ClaimsEnum::Keys->value => array_values($namedKeys)], $signatureIndex);
+    }
+
+
+    /**
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     * @phpstan-ignore missingType.iterableValue (JWKS array is validated later)
+     */
+    protected function verifyWithAnyKeyOf(array $jwks, int $signatureIndex): void
+    {
         if ($signatureIndex !== 0 && static::class !== self::class) {
             throw new JwsException('Only the first signature can verify this token, since its header is read there.');
         }
@@ -433,17 +482,15 @@ class ParsedJws
 
 
     /**
+     * Verifies the signature with the given key. The caller has chosen it, so it need not have the "kid" the token's
+     * header names, whatever verifyWithKeySet() asks for.
+     *
      * @param mixed[] $key
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
-     *
      */
     public function verifyWithKey(array $key): void
     {
-        $this->verifyWithKeySet([
-            'keys' => [
-                $key,
-            ],
-        ]);
+        $this->verifyWithAnyKeyOf([ClaimsEnum::Keys->value => [$key]], 0);
     }
 
 

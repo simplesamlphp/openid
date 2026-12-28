@@ -518,7 +518,16 @@ class TrustChain implements JsonSerializable
         }
 
         // Verify previous statement using the keys in the statement being added.
-        $previousStatement->verifyWithKeySet($entityStatement->getJwks()->getValue());
+        $jwks = $entityStatement->getJwks()->getValue();
+
+        // The "kid" of a statement is the one its key has in the Entity Configuration of the issuer (section 3.2). A
+        // superior can list the same key with another one, so of its statement any key will do (section 10.2).
+        if ($entityStatement->isConfiguration()) {
+            $previousStatement->verifyWithKeyNamedInHeader($jwks);
+            return;
+        }
+
+        $previousStatement->verifyWithKeySet($jwks);
     }
 
 

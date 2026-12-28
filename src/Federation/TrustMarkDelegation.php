@@ -108,6 +108,19 @@ class TrustMarkDelegation extends ParsedJws
 
 
     /**
+     * OpenID Federation 1.0 section 7.2.2: the signature "MUST validate using one of the Trust Mark Owner's keys
+     * identified by the value of the header parameter kid".
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     * @phpstan-ignore missingType.iterableValue (JWKS array is validated later)
+     */
+    public function verifyWithKeySet(array $jwks, int $signatureIndex = 0): void
+    {
+        $this->verifyWithKeyNamedInHeader($jwks, $signatureIndex);
+    }
+
+
+    /**
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @throws \SimpleSAML\OpenID\Exceptions\TrustMarkDelegationException
      */

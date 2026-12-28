@@ -100,6 +100,18 @@ class TrustMarkStatusResponse extends ParsedJws
 
 
     /**
+     * OpenID Federation 1.0 section 8.4.2: the "kid" header parameter is "the Key ID of the signing key used".
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     * @phpstan-ignore missingType.iterableValue (JWKS array is validated later)
+     */
+    public function verifyWithKeySet(array $jwks, int $signatureIndex = 0): void
+    {
+        $this->verifyWithKeyNamedInHeader($jwks, $signatureIndex);
+    }
+
+
+    /**
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @throws \SimpleSAML\OpenID\Exceptions\TrustMarkException
      */

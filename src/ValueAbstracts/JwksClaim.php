@@ -57,7 +57,7 @@ class JwksClaim implements ClaimInterface
     public function hasKeyId(string $keyId): bool
     {
         foreach ($this->value[ClaimsEnum::Keys->value] as $key) {
-            if ($key[ClaimsEnum::Kid->value] === $keyId) {
+            if (($key[ClaimsEnum::Kid->value] ?? null) === $keyId) {
                 return true;
             }
         }

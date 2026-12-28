@@ -180,7 +180,7 @@ enum ClaimsEnum: string
 
     case Credential_Subject = 'credentialSubject';
 
-    // Critical (JOSE header parameter, RFC 7515).
+    // Critical (JOSE header parameter, RFC 7515; claim, OpenID Federation 1.0 section 13.4).
     case Crit = 'crit';
 
     case CryptographicBindingMethodsSupported = 'cryptographic_binding_methods_supported';

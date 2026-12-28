@@ -17,6 +17,8 @@ use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\JwsException;
 use SimpleSAML\OpenID\Factories\ClaimFactory;
 use SimpleSAML\OpenID\Federation\Claims\ConstraintsClaimValue;
+use SimpleSAML\OpenID\Federation\Claims\TrustMarksClaimBag;
+use SimpleSAML\OpenID\Federation\Claims\TrustMarksClaimValue;
 use SimpleSAML\OpenID\Federation\EntityStatement;
 use SimpleSAML\OpenID\Federation\Factories\FederationClaimFactory;
 use SimpleSAML\OpenID\Helpers;
@@ -40,6 +42,9 @@ use SimpleSAML\OpenID\ValueAbstracts\JwksClaim;
 #[UsesClass(ValueFormatter::class)]
 #[UsesClass(JwksClaim::class)]
 #[UsesClass(MetadataPolicyOperatorsEnum::class)]
+#[UsesClass(TrustMarksClaimBag::class)]
+#[UsesClass(TrustMarksClaimValue::class)]
+#[UsesClass(FederationClaimFactory::class)]
 final class EntityStatementTest extends TestCase
 {
     protected MockObject $signatureMock;
@@ -252,8 +257,10 @@ final class EntityStatementTest extends TestCase
     }
 
 
-    public function testVerifyWithKeySetRuns(): void
+    public function testVerifiesWithItsOwnKeysByDefault(): void
     {
+        $this->sampleHeader['kid'] = $this->validPayload['jwks']['keys'][0]['kid'];
+        $this->claimFactoryMock->method('buildJwks')->willReturn(new JwksClaim($this->validPayload['jwks']));
         $this->jwsVerifierDecoratorMock->expects($this->once())->method('verifyWithKeySet')
             ->willReturn(true);
 
@@ -415,6 +422,21 @@ final class EntityStatementTest extends TestCase
                 'jwks' => ['keys' => [['key' => 'value']]],
             ],
         ];
+        $this->validPayload['iss'] = 'something-else';
+
+        $this->expectException(JwsException::class);
+        $this->expectExceptionMessage('non-configuration');
+
+        $this->signatureMock->method('getProtectedHeader')->willReturn($this->sampleHeader);
+        $this->jsonHelperMock->method('decode')->willReturn($this->validPayload);
+
+        $this->sut()->getTrustMarkOwners();
+    }
+
+
+    public function testTrustMarkOwnersOfNullIsNotAllowedInASubordinateStatementEither(): void
+    {
+        $this->validPayload['trust_mark_owners'] = null;
         $this->validPayload['iss'] = 'something-else';
 
         $this->expectException(JwsException::class);
@@ -699,6 +721,66 @@ final class EntityStatementTest extends TestCase
             ['metadata_policy_crit' => ['value'], 'sub' => 'https://superior.example.org'],
             'Metadata Policy Crit claim encountered in configuration statement',
         ];
+    }
+
+
+    /**
+     * @return \Iterator<string, array{array<string,mixed>, string}>
+     */
+    public static function refusedClaimsProvider(): \Iterator
+    {
+        $configuration = ['sub' => 'https://superior.example.org'];
+        $trustMark = ['trust_mark_type' => 'https://mark.example.org', 'trust_mark' => 'token'];
+
+        yield 'a critical claim' => [['crit' => ['jti'], 'jti' => 'id'], 'claims as critical, and none are supported'];
+        yield 'an empty list of critical claims' => [[...$configuration, 'crit' => []], 'none are supported: []'];
+        yield 'null for critical claims' => [['crit' => null], 'none are supported: null'];
+        yield 'a Trust Mark which is not an object' => [
+            [...$configuration, 'trust_marks' => [$trustMark, 'token', $trustMark]],
+            'Invalid Trust Marks claim: "token" is not a JSON object',
+        ];
+        yield 'Trust Marks in a Subordinate Statement' => [
+            ['trust_marks' => [$trustMark]],
+            'Trust Marks claim encountered in non-configuration statement',
+        ];
+        yield 'Trust Mark Owners in a Subordinate Statement' => [
+            ['trust_mark_owners' => []],
+            'Trust Mark Owners claim encountered in non-configuration statement',
+        ];
+    }
+
+
+    /**
+     * @param array<string,mixed> $claims
+     */
+    #[DataProvider('refusedClaimsProvider')]
+    public function testRefusesClaims(array $claims, string $message): void
+    {
+        $this->expectException(JwsException::class);
+        $this->expectExceptionMessage($message);
+
+        $this->subordinateStatement($claims);
+    }
+
+
+    public function testKeepsTheTrustMarksInTheirOrder(): void
+    {
+        $trustMarks = [
+            ['trust_mark_type' => 'https://mark.example.org', 'trust_mark' => 'first'],
+            ['trust_mark_type' => 'https://mark.example.org', 'trust_mark' => 'second'],
+        ];
+
+        $entityStatement = $this->subordinateStatement(
+            ['sub' => 'https://superior.example.org', 'trust_marks' => $trustMarks],
+        );
+
+        $this->assertSame(
+            ['first', 'second'],
+            array_map(
+                static fn(TrustMarksClaimValue $trustMarksClaimValue): string => $trustMarksClaimValue->getTrustMark(),
+                $entityStatement->getTrustMarks()?->getAll(),
+            ),
+        );
     }
 
 

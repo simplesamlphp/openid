@@ -339,12 +339,19 @@ class EntityStatement extends ParsedJws
 
         // It MUST NOT be present in Subordinate Statements.
         if (!$this->isConfiguration()) {
-            throw new EntityStatementException('Trust Marks claim encountered in configuration statement.');
+            throw new EntityStatementException('Trust Marks claim encountered in non-configuration statement.');
         }
 
         $trustMarkClaimBag = $this->claimFactory->forFederation()->buildTrustMarksClaimBag();
 
-        while (is_array($trustMarkClaimData = array_pop($trustMarksClaims))) {
+        foreach ($trustMarksClaims as $trustMarkClaimData) {
+            if (!is_array($trustMarkClaimData)) {
+                throw new EntityStatementException(sprintf(
+                    'Invalid Trust Marks claim: %s is not a JSON object.',
+                    ValueFormatter::format($trustMarkClaimData),
+                ));
+            }
+
             $trustMarkClaimBag->add(
                 $this->claimFactory->forFederation()->buildTrustMarksClaimValueFrom($trustMarkClaimData),
             );
@@ -366,6 +373,16 @@ class EntityStatement extends ParsedJws
         // corresponding value is a JSON object with members: sub, jwks and optionally other members.
 
         $claimKey = ClaimsEnum::TrustMarkOwners->value;
+
+        if (!$this->hasPayloadClaim($claimKey)) {
+            return null;
+        }
+
+        // Only Trust Anchors have it, in their Entity Configuration, so not even null can be in another statement.
+        if (!$this->isConfiguration()) {
+            throw new EntityStatementException('Trust Mark Owners claim encountered in non-configuration statement.');
+        }
+
         $trustMarkOwnersClaimData = $this->getPayloadClaim($claimKey);
 
         if (is_null($trustMarkOwnersClaimData)) {
@@ -548,6 +565,26 @@ class EntityStatement extends ParsedJws
 
 
     /**
+     * OpenID Federation 1.0 sections 3.1.1 and 13.4: each claim named in "crit" is one the specification does not
+     * define, and the statement is invalid if one of them is not understood. This library understands no such claim.
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\EntityStatementException
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     */
+    protected function enforceNoCriticalClaims(): void
+    {
+        $claimKey = ClaimsEnum::Crit->value;
+
+        if ($this->hasPayloadClaim($claimKey)) {
+            throw new EntityStatementException(sprintf(
+                'Entity Statement marks claims as critical, and none are supported: %s.',
+                ValueFormatter::format($this->getPayloadClaim($claimKey)),
+            ));
+        }
+    }
+
+
+    /**
      * @throws \SimpleSAML\OpenID\Exceptions\EntityStatementException
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      */
@@ -558,6 +595,11 @@ class EntityStatement extends ParsedJws
 
 
     /**
+     * Verifies the signature of an Entity Configuration with the key of its own its header names, or, if there is a JWK
+     * Set, the one of any statement with a key of that set. For the latter use verifyWithKeyNamedInHeader() if the set
+     * comes from the Entity Configuration of the issuer: the "kid" names a key there (OpenID Federation 1.0 section
+     * 3.2), while others can list the same key under another one.
+     *
      * @param array<mixed>|null $jwks
      * @throws \SimpleSAML\OpenID\Exceptions\EntityStatementException
      * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
@@ -566,8 +608,10 @@ class EntityStatement extends ParsedJws
      */
     public function verifyWithKeySet(?array $jwks = null, int $signatureIndex = 0): void
     {
-        // Verify with provided JWKS, otherwise use own JWKS.
-        $jwks ??= $this->getJwks()->getValue();
+        if (is_null($jwks)) {
+            $this->verifyWithKeyNamedInHeader($this->getJwks()->getValue(), $signatureIndex);
+            return;
+        }
 
         parent::verifyWithKeySet($jwks, $signatureIndex);
     }
@@ -586,6 +630,7 @@ class EntityStatement extends ParsedJws
             $this->getIssuedAt(...),
             $this->getExpirationTime(...),
             $this->getJwks(...),
+            $this->enforceNoCriticalClaims(...),
             $this->getType(...),
             $this->getAlgorithm(...),
             $this->getKeyId(...),

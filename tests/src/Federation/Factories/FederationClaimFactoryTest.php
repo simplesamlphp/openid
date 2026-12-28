@@ -136,12 +136,21 @@ final class FederationClaimFactoryTest extends TestCase
             'trustMarkType' => [
                 ClaimsEnum::Sub->value => 'subject',
                 ClaimsEnum::Jwks->value => $this->jwksArraySample,
+                'organization_name' => 'Owner',
+                ClaimsEnum::TrustMarkType->value => 'anotherType',
             ],
         ];
 
-        $this->assertInstanceOf(
-            TrustMarkOwnersClaimBag::class,
-            $this->sut()->buildTrustMarkOwnersClaimBagFrom($trustMarkOwnersClaimData),
+        $trustMarkOwnersClaimBag = $this->sut()->buildTrustMarkOwnersClaimBagFrom($trustMarkOwnersClaimData);
+
+        $this->assertInstanceOf(TrustMarkOwnersClaimBag::class, $trustMarkOwnersClaimBag);
+        $this->assertSame(
+            ['organization_name' => 'Owner'],
+            $trustMarkOwnersClaimBag->get('trustMarkType')?->getOtherClaims(),
+        );
+        $this->assertSame(
+            'trustMarkType',
+            $trustMarkOwnersClaimBag->get('trustMarkType')->jsonSerialize()[ClaimsEnum::TrustMarkType->value] ?? null,
         );
     }
 

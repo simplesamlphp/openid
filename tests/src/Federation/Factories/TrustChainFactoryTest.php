@@ -165,11 +165,11 @@ final class TrustChainFactoryTest extends TestCase
         $statements = $this->chainEndingIn('t');
         $verifiedWith = [];
         foreach ($statements as $index => $statement) {
-            $statement->method('verifyWithKeySet')->willReturnCallback(
-                function (?array $jwks = null) use (&$verifiedWith, $index): void {
-                    $verifiedWith[$index][] = $jwks;
-                },
-            );
+            $verify = static function (?array $jwks = null) use (&$verifiedWith, $index): void {
+                $verifiedWith[$index][] = $jwks;
+            };
+            $statement->method('verifyWithKeySet')->willReturnCallback($verify);
+            $statement->method('verifyWithKeyNamedInHeader')->willReturnCallback($verify);
         }
 
         $this->entityStatementFactoryMock->expects($this->exactly(3))

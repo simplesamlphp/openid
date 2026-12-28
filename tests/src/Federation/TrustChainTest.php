@@ -231,7 +231,7 @@ final class TrustChainTest extends TestCase
 
         // The statement below the Trust Anchor is verified with the Trust Anchor's keys, not with the keys it
         // carries itself, which are those of its subject.
-        $this->subordinateMock->expects($this->once())->method('verifyWithKeySet')->with($trustAnchorJwks);
+        $this->subordinateMock->expects($this->once())->method('verifyWithKeyNamedInHeader')->with($trustAnchorJwks);
 
         $sut = $this->sut();
         $sut->addLeaf($this->leafMock);
@@ -280,7 +280,7 @@ final class TrustChainTest extends TestCase
         // Each statement is verified with the keys stated by the one above it: the Trust Anchor's keys verify the
         // statement directly below the Trust Anchor, not the immediate superior's statement about the leaf.
         $this->subordinateMock->expects($this->once())->method('verifyWithKeySet')->with($intermediateJwks);
-        $trustAnchorStatementMock->expects($this->once())->method('verifyWithKeySet')->with($trustAnchorJwks);
+        $trustAnchorStatementMock->expects($this->once())->method('verifyWithKeyNamedInHeader')->with($trustAnchorJwks);
 
         // The leaf is verified twice: with its own keys, then with the keys its immediate superior states for it.
         $leafKeySets = [];
@@ -367,7 +367,7 @@ final class TrustChainTest extends TestCase
         $this->subordinateMock->method('getIssuer')->willReturn($trustAnchorId);
         $this->trustAnchorMock->method('getIssuer')->willReturn($trustAnchorId);
         $this->trustAnchorMock->method('getSubject')->willReturn($trustAnchorId);
-        $this->subordinateMock->expects($this->once())->method('verifyWithKeySet')
+        $this->subordinateMock->expects($this->once())->method('verifyWithKeyNamedInHeader')
             ->willThrowException(new JwsException('Could not verify JWS signature.'));
 
         $sut = $this->sut();

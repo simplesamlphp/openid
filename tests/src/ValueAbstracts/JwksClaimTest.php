@@ -73,5 +73,6 @@ final class JwksClaimTest extends TestCase
 
         $this->assertTrue($sut->hasKeyId('F4VFObNusj3PHmrHxpqh4GNiuFHlfh-2s6xMJ95fLYA'));
         $this->assertFalse($sut->hasKeyId('invalid-key-id'));
+        $this->assertFalse($this->sut(['keys' => [['kty' => 'RSA']]])->hasKeyId('invalid-key-id'));
     }
 }

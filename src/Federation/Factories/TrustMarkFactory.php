@@ -45,7 +45,7 @@ class TrustMarkFactory extends ParsedJwsFactory
         array $header,
         JwtTypesEnum $expectedJwtType = JwtTypesEnum::TrustMarkJwt,
     ): TrustMark {
-        $header[ClaimsEnum::Typ->value] = $expectedJwtType;
+        $header[ClaimsEnum::Typ->value] = $expectedJwtType->value;
 
         return new TrustMark(
             $this->jwsDecoratorBuilder->fromData(

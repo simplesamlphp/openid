@@ -186,6 +186,43 @@ protected methods have other parameters: `isEntityTypeAllowed()` takes the ident
 string, and `resolveMetadataFor()` takes it, the metadata of the leaf and the metadata its
 immediate superior states.
 
+### Entity Statements, Trust Marks and signed JWK Sets
+
+What OpenID Federation 1.0 requires is held to more closely:
+
+- A Trust Mark, a Trust Mark delegation, a Trust Mark status response and a signed JWK Set
+  are verified with the key their `kid` header parameter names (sections 5.2.1, 7.2.2,
+  7.3 and 8.4.2). It was enough that any key of the set verified the signature. So
+  `verifyWithKeySet()` throws a `JwsException` if the set doesn't have exactly one key
+  with that `kid`. If you give the federation keys to `JwksFetcher`, each key needs its
+  `kid`.
+- `verifyWithKey()` takes the key you give it, whatever its `kid`, so it doesn't call
+  `verifyWithKeySet()` any more. If you override the latter with checks of your own: those
+  of the key belong in the new `verifyWithAnyKeyOf()`, which every verification calls, with
+  a set which has this key only where `kid` names it. Those of the whole set belong in both
+  `verifyWithKeySet()` and the new `verifyWithKeyNamedInHeader()`, which get all of it.
+- The key is also named by `kid` for an Entity Configuration, and for the statement a
+  Trust Anchor makes in a trust chain, which has to name a key in the Trust Anchor's
+  Entity Configuration (section 3.2). Any other statement in a chain, or a key set you
+  give to `EntityStatement::verifyWithKeySet()`, can have the key under another `kid`.
+- Where `kid` names the key, the `keys` of the set have to be a list, as in JSON. If you
+  filter them, use `array_values()`.
+- An Entity Statement with the claim `crit` is refused (sections 3.1.1 and 13.4). It
+  names claims the recipient has to understand, and there are none the library does.
+- An Entity Statement whose `trust_marks` has an element which is not a JSON object is
+  refused. The Trust Marks up to that element used to be left out without a word.
+- The Trust Marks of an Entity Statement are in the order of the claim. The order was
+  reversed, so `TrustMarksClaimBag::getFirstFor()` returned the last one.
+- The claim `trust_mark_owners` is refused in a Subordinate Statement.
+- `TrustMarkOwnersClaimValue::getOtherClaims()` leaves out `sub` and `jwks`, which have
+  methods of their own, and `trust_mark_type`, which is the name the owner is listed under.
+
+`TrustMarkFactory::fromData()` works: it threw for every Trust Mark.
+`TrustMarkStatusResponseFactory::fromData()` returns a `TrustMarkStatusResponse` and sets
+the `typ` header parameter. It used to return a plain `ParsedJws` without one. If you
+override it, change the return type: PHP refuses to load a class which still has
+`ParsedJws` there.
+
 ## 0.16.0
 
 ### Disclosures a verifier would refuse
