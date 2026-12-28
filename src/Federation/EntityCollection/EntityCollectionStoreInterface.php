@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace SimpleSAML\OpenID\Federation\EntityCollection;
 
+/**
+ * Each collection is stored under the Trust Anchor it was discovered from. One discovered with filters is another
+ * collection: a fragment which stands for them follows the Trust Anchor, such as "https://ta.example.org#5e88...".
+ */
 interface EntityCollectionStoreInterface
 {
     /**

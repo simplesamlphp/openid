@@ -174,18 +174,27 @@ class JwsFetcher extends AbstractJwsFetcher
         $this->logger?->debug('JWS instance built.', ['uri' => $uri, 'token' => $token]);
 
         if ($shouldCache) {
-            $this->logger?->debug('Saving JWS token to cache.', ['uri' => $uri, 'token' => $token]);
-            $cacheTtl = is_int($expirationTime = $jwsInstance->getExpirationTime()) ?
-            $this->maxCacheDuration->lowestInSecondsComparedToExpirationTime(
-                $expirationTime,
-            ) :
-            $this->maxCacheDuration->getInSeconds();
-
-            $this->artifactFetcher->cacheIt($token, $cacheTtl, $uri, ...$additionalCacheKeyElements);
+            $this->cacheJws($jwsInstance, $token, $uri, ...$additionalCacheKeyElements);
         }
 
         $this->logger?->debug('Returning built JWS instance.', ['uri' => $uri, 'token' => $token]);
 
         return $jwsInstance;
+    }
+
+
+    /**
+     * Caches a token for as long as it is valid, but no longer than the maximum cache duration.
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     */
+    protected function cacheJws(ParsedJws $jws, string $token, string $uri, string ...$additionalCacheKeyElements): void
+    {
+        $this->logger?->debug('Saving JWS token to cache.', ['uri' => $uri, 'token' => $token]);
+        $cacheTtl = is_int($expirationTime = $jws->getExpirationTime()) ?
+        $this->maxCacheDuration->lowestInSecondsComparedToExpirationTime($expirationTime) :
+        $this->maxCacheDuration->getInSeconds();
+
+        $this->artifactFetcher->cacheIt($token, $cacheTtl, $uri, ...$additionalCacheKeyElements);
     }
 }

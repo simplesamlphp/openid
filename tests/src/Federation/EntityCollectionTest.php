@@ -76,6 +76,22 @@ final class EntityCollectionTest extends TestCase
     }
 
 
+    /**
+     * PHP makes an integer of such a key.
+     */
+    public function testAnEntityIdWhichIsANumberStaysAString(): void
+    {
+        $collection = new EntityCollection(
+            $this->filter,
+            $this->sorter,
+            $this->paginator,
+            ['123' => ['sub' => '123']],
+        );
+
+        $this->assertSame('123', $collection->toCollectionEndpointResponseArray()['entities'][0]['entity_id']);
+    }
+
+
     public function testToCollectionEndpointResponseArray(): void
     {
         $entities = [
@@ -91,8 +107,7 @@ final class EntityCollectionTest extends TestCase
                 ],
             ],
             'https://rp.example.com' => [
-                ClaimsEnum::Sub->value => 'https://rp.example.com',
-                // No metadata
+                // No metadata, nor a subject.
             ],
             'https://broken.example.com' => [
                 ClaimsEnum::Sub->value => 'https://broken.example.com',

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\Federation;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -21,11 +22,13 @@ use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Jws\AbstractJwsFetcher;
 use SimpleSAML\OpenID\Jws\JwsFetcher;
 use SimpleSAML\OpenID\Utils\ArtifactFetcher;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(EntityStatementFetcher::class)]
 #[UsesClass(AbstractJwsFetcher::class)]
 #[UsesClass(JwsFetcher::class)]
 #[UsesClass(WellKnownEnum::class)]
+#[UsesClass(ValueFormatter::class)]
 final class EntityStatementFetcherTest extends TestCase
 {
     protected MockObject $entityStatementFactoryMock;
@@ -90,6 +93,16 @@ final class EntityStatementFetcherTest extends TestCase
     }
 
 
+    protected function statement(string $subject, string $issuer): EntityStatement
+    {
+        $statement = $this->createStub(EntityStatement::class);
+        $statement->method('getSubject')->willReturn($subject);
+        $statement->method('getIssuer')->willReturn($issuer);
+
+        return $statement;
+    }
+
+
     public function testCanCreateInstance(): void
     {
         $this->assertInstanceOf(EntityStatementFetcher::class, $this->sut());
@@ -117,10 +130,113 @@ final class EntityStatementFetcherTest extends TestCase
         $this->artifactFetcherMock->expects($this->once())->method('fromNetwork')
             ->willReturn($this->responseMock);
 
+        $this->entityStatementFactoryMock->method('fromToken')->willReturn($this->statement('entityId', 'entityId'));
+
         $this->assertInstanceOf(
             EntityStatement::class,
             $this->sut()->fromCacheOrWellKnownEndpoint('entityId'),
         );
+    }
+
+
+    public function testCanFetchFromWellKnownEndpointWithoutTheCache(): void
+    {
+        $this->artifactFetcherMock->expects($this->never())->method('fromCacheAsString');
+
+        $this->responseMock->method('getStatusCode')->willReturn(200);
+        $this->responseMock->method('getHeaderLine')
+            ->willReturn(ContentTypesEnum::ApplicationEntityStatementJwt->value);
+        $this->artifactFetcherMock->expects($this->once())->method('fromNetwork')
+            ->with('entityId/.well-known/openid-federation')
+            ->willReturn($this->responseMock);
+        $this->artifactFetcherMock->expects($this->once())->method('cacheIt');
+
+        $statement = $this->statement('entityId', 'entityId');
+        $this->entityStatementFactoryMock->method('fromToken')->willReturn($statement);
+
+        $this->assertSame($statement, $this->sut()->fromWellKnownEndpoint('entityId'));
+    }
+
+
+    /**
+     * @return \Iterator<string, array{string, string}>
+     */
+    public static function otherStatementProvider(): \Iterator
+    {
+        yield 'about another Entity' => ['other', 'issuerId'];
+        yield 'issued by another Entity' => ['entityId', 'other'];
+    }
+
+
+    private function answerWithTokens(): void
+    {
+        $this->responseMock->method('getStatusCode')->willReturn(200);
+        $this->responseMock->method('getHeaderLine')
+            ->willReturn(ContentTypesEnum::ApplicationEntityStatementJwt->value);
+        $this->artifactFetcherMock->method('readResponseBodyAsString')->willReturn('fetched');
+    }
+
+
+    /**
+     * Nor does it take the place of a good one in the cache.
+     */
+    #[DataProvider('otherStatementProvider')]
+    public function testRefusesAStatementOtherThanTheOneAskedFor(string $subject, string $issuer): void
+    {
+        $this->answerWithTokens();
+        $this->entityStatementMock->method('getFederationFetchEndpoint')->willReturn('fetch-uri');
+        $this->entityStatementMock->method('getIssuer')->willReturn('issuerId');
+        $this->entityStatementFactoryMock->method('fromToken')->willReturn($this->statement($subject, $issuer));
+        $this->artifactFetcherMock->expects($this->never())->method('cacheIt');
+
+        $this->expectException(EntityStatementException::class);
+        $this->expectExceptionMessage('Expected a statement about "entityId" issued by "issuerId"');
+
+        $this->sut()->fromCacheOrFetchEndpoint('entityId', $this->entityStatementMock);
+    }
+
+
+    #[DataProvider('refreshProvider')]
+    public function testRefusesTheConfigurationOfAnotherEntity(bool $refresh): void
+    {
+        $this->answerWithTokens();
+        $this->entityStatementFactoryMock->method('fromToken')->willReturn($this->statement("other\n", 'other'));
+        $this->artifactFetcherMock->expects($this->never())->method('cacheIt');
+
+        $this->expectException(EntityStatementException::class);
+        $this->expectExceptionMessage(
+            'Expected a statement about "entityId" issued by "entityId", got one about "other\n" issued by "other"',
+        );
+
+        $refresh ? $this->sut()->fromWellKnownEndpoint('entityId') :
+        $this->sut()->fromCacheOrWellKnownEndpoint('entityId');
+    }
+
+
+    /**
+     * @return \Iterator<string, array{bool}>
+     */
+    public static function refreshProvider(): \Iterator
+    {
+        yield 'with the cache' => [false];
+        yield 'without the cache' => [true];
+    }
+
+
+    /**
+     * An earlier release cached whatever it got.
+     */
+    public function testFetchesAStatementIfAnotherOneIsInTheCache(): void
+    {
+        $this->answerWithTokens();
+        $this->artifactFetcherMock->method('fromCacheAsString')->willReturn('cached');
+        $good = $this->statement('entityId', 'entityId');
+        $this->entityStatementFactoryMock->method('fromToken')->willReturnCallback(
+            fn(string $token): EntityStatement => $token === 'fetched' ? $good : $this->statement('other', 'other'),
+        );
+        $this->artifactFetcherMock->expects($this->once())->method('cacheIt');
+
+        $this->assertSame($good, $this->sut()->fromCacheOrWellKnownEndpoint('entityId'));
     }
 
 
@@ -129,12 +245,14 @@ final class EntityStatementFetcherTest extends TestCase
         $this->entityStatementMock->expects($this->once())
             ->method('getFederationFetchEndpoint')
             ->willReturn('fetch-uri');
+        $this->entityStatementMock->method('getIssuer')->willReturn('issuerId');
 
         $this->artifactFetcherMock->expects($this->once())->method('fromCacheAsString')
             ->willReturn('token');
 
         $this->entityStatementFactoryMock->expects($this->once())->method('fromToken')
-            ->with('token');
+            ->with('token')
+            ->willReturn($this->statement('entityId', 'issuerId'));
 
         $this->sut()->fromCacheOrFetchEndpoint('entityId', $this->entityStatementMock);
     }

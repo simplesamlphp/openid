@@ -73,17 +73,19 @@ class FederationDiscovery
      *
      * @param non-empty-string $trustAnchorId
      * @param array<string, string|string[]> $filters  Passed through to
-     * SubordinateListingFetcher
+     * SubordinateListingFetcher. What is discovered with them is stored apart.
      * @param bool $forceRefresh  If true, ignore stored entities and
-     * re-traverse the federation
+     * re-traverse the federation, with nothing taken from the cache
      */
     public function discover(
         string $trustAnchorId,
         array $filters = [],
         bool $forceRefresh = false,
     ): EntityCollection {
+        $storeKey = $this->storeKeyFor($trustAnchorId, $filters);
+
         if (!$forceRefresh) {
-            $cachedEntities = $this->entityCollectionStore->get($trustAnchorId);
+            $cachedEntities = $this->entityCollectionStore->get($storeKey);
             if (is_array($cachedEntities)) {
                 $this->logger?->debug(
                     'Returning discovered entities from entity collection store.',
@@ -91,7 +93,7 @@ class FederationDiscovery
                 );
                 return $this->entityCollectionFactory->build(
                     $cachedEntities,
-                    $this->entityCollectionStore->getLastUpdated($trustAnchorId),
+                    $this->entityCollectionStore->getLastUpdated($storeKey),
                 );
             }
         }
@@ -105,7 +107,7 @@ class FederationDiscovery
         $lastUpdated = null;
         try {
             // Step 1: Fetch TA config
-            $taConfig = $this->entityStatementFetcher->fromCacheOrWellKnownEndpoint($trustAnchorId);
+            $taConfig = $this->fetchEntityConfiguration($trustAnchorId, $forceRefresh);
 
             $discoveredEntities = $this->traverse($trustAnchorId, $taConfig, $filters, $forceRefresh);
 
@@ -116,9 +118,11 @@ class FederationDiscovery
 
             ksort($discoveredEntities);
 
-            $this->entityCollectionStore->store($trustAnchorId, $discoveredEntities, $ttl);
+            // The time of an earlier collection must not stay with this one, should the store not take the new time.
+            $this->entityCollectionStore->clearLastUpdated($storeKey);
+            $this->entityCollectionStore->store($storeKey, $discoveredEntities, $ttl);
             $lastUpdated = time();
-            $this->entityCollectionStore->storeLastUpdated($trustAnchorId, $lastUpdated, $ttl);
+            $this->entityCollectionStore->storeLastUpdated($storeKey, $lastUpdated, $ttl);
 
             $this->logger?->info('Federation discovery completed.', [
                 'trustAnchorId' => $trustAnchorId,
@@ -132,6 +136,53 @@ class FederationDiscovery
         }
 
         return $this->entityCollectionFactory->build($discoveredEntities, $lastUpdated);
+    }
+
+
+    /**
+     * Forget what discover() stored for the Trust Anchor and these filters, which have to be in the same order. The
+     * entity configurations and subordinate listings it was made of stay in the cache for as long as each of them is
+     * good for. discover() with $forceRefresh takes none of them.
+     *
+     * @param non-empty-string $trustAnchorId
+     * @param array<string, string|string[]> $filters
+     */
+    public function clear(string $trustAnchorId, array $filters = []): void
+    {
+        $storeKey = $this->storeKeyFor($trustAnchorId, $filters);
+
+        $this->entityCollectionStore->clear($storeKey);
+        $this->entityCollectionStore->clearLastUpdated($storeKey);
+    }
+
+
+    /**
+     * The Trust Anchor, followed by a fragment which stands for the filters if there are any. The filters are taken in
+     * their order, in which they are sent. An Entity Identifier has no fragment of its own. One which is given with it
+     * gets another, so that it is not taken for a Trust Anchor with filters.
+     *
+     * @param non-empty-string $trustAnchorId
+     * @param array<string, string|string[]> $filters
+     * @return non-empty-string
+     */
+    protected function storeKeyFor(string $trustAnchorId, array $filters): string
+    {
+        return $filters === [] && !str_contains($trustAnchorId, '#') ?
+        $trustAnchorId :
+        $trustAnchorId . '#' . hash('sha256', serialize($filters));
+    }
+
+
+    /**
+     * @param non-empty-string $entityId
+     * @throws \SimpleSAML\OpenID\Exceptions\FetchException
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     */
+    protected function fetchEntityConfiguration(string $entityId, bool $forceRefresh): EntityStatement
+    {
+        return $forceRefresh ?
+        $this->entityStatementFetcher->fromWellKnownEndpoint($entityId) :
+        $this->entityStatementFetcher->fromCacheOrWellKnownEndpoint($entityId);
     }
 
 
@@ -263,7 +314,11 @@ class FederationDiscovery
         array $filters = [],
         bool $forceRefresh = false,
     ): array {
-        return array_keys($this->discover($trustAnchorId, $filters, $forceRefresh)->getEntities());
+        // An identifier which is a number is one as a key.
+        return array_map(
+            strval(...),
+            array_keys($this->discover($trustAnchorId, $filters, $forceRefresh)->getEntities()),
+        );
     }
 
 
@@ -340,7 +395,7 @@ class FederationDiscovery
                 $visited[$subId] = true;
 
                 try {
-                    $subConfig = $this->entityStatementFetcher->fromCacheOrWellKnownEndpoint($subId);
+                    $subConfig = $this->fetchEntityConfiguration($subId, $forceRefresh);
                     $allCollectedEntities[$subId] = $subConfig->getPayload();
                     $queue[] = [$subId, $subConfig, $depth + 1];
                 } catch (Throwable $e) {
@@ -349,8 +404,8 @@ class FederationDiscovery
                         'subId' => $subId,
                         'error' => $e->getMessage(),
                     ]);
-                    // Still include the ID if we discovered it from the list, but with an empty payload
-                    $allCollectedEntities[$subId] = [];
+                    // Still include the ID if we discovered it from the list, but with nothing else.
+                    $allCollectedEntities[$subId] = [ClaimsEnum::Sub->value => $subId];
                 }
             }
         }

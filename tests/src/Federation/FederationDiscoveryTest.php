@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\Federation;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -12,6 +13,7 @@ use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\EntityDiscoveryException;
 use SimpleSAML\OpenID\Federation\EntityCollection;
 use SimpleSAML\OpenID\Federation\EntityCollection\EntityCollectionStoreInterface;
+use SimpleSAML\OpenID\Federation\EntityCollection\InMemoryEntityCollectionStore;
 use SimpleSAML\OpenID\Federation\EntityStatementFetcher;
 use SimpleSAML\OpenID\Federation\Factories\EntityCollectionFactory;
 use SimpleSAML\OpenID\Federation\FederationDiscovery;
@@ -20,6 +22,7 @@ use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Utils\ArtifactFetcher;
 
 #[CoversClass(FederationDiscovery::class)]
+#[UsesClass(InMemoryEntityCollectionStore::class)]
 final class FederationDiscoveryTest extends TestCase
 {
     protected MockObject&EntityStatementFetcher $entityStatementFetcherMock;
@@ -56,11 +59,12 @@ final class FederationDiscoveryTest extends TestCase
         int $maxDepth = 10,
         int $maxDiscoveredEntities = FederationDiscovery::DEFAULT_MAX_DISCOVERED_ENTITIES,
         int $maxFetchSizeBytes = FederationDiscovery::DEFAULT_MAX_FETCH_SIZE_BYTES,
+        ?EntityCollectionStoreInterface $entityCollectionStore = null,
     ): FederationDiscovery {
         return new FederationDiscovery(
             $this->entityStatementFetcherMock,
             $this->subordinateListingFetcherMock,
-            $this->entityCollectionStoreMock,
+            $entityCollectionStore ?? $this->entityCollectionStoreMock,
             $this->maxCacheDurationDecoratorMock,
             $this->entityCollectionFactoryMock,
             $this->artifactFetcherMock,
@@ -128,8 +132,9 @@ final class FederationDiscoveryTest extends TestCase
         $this->entityCollectionStoreMock->expects($this->never())
             ->method('get');
 
+        $this->entityStatementFetcherMock->expects($this->never())->method('fromCacheOrWellKnownEndpoint');
         $this->entityStatementFetcherMock->expects($this->once())
-            ->method('fromCacheOrWellKnownEndpoint')
+            ->method('fromWellKnownEndpoint')
             ->with($trustAnchorId)
             ->willReturn($taConfig);
 
@@ -141,6 +146,146 @@ final class FederationDiscoveryTest extends TestCase
 
         $result = $this->sut()->discover($trustAnchorId, [], true);
         $this->assertSame($collection, $result);
+    }
+
+
+    public function testTakesNoConfigurationOfASubordinateFromTheCacheOnForceRefresh(): void
+    {
+        $this->entityStatementFetcherMock->expects($this->never())->method('fromCacheOrWellKnownEndpoint');
+        $this->entityStatementFetcherMock->expects($this->exactly(2))->method('fromWellKnownEndpoint')
+            ->willReturnCallback(fn(string $entityId): MockObject => $this->entityConfigMock(
+                $entityId,
+                $entityId === 'https://ta.example.org' ? ['https://leaf.example.org'] : [],
+            ));
+        $this->subordinateListingFetcherMock->method('fetch')
+            ->with('https://ta.example.org/list', [], true)
+            ->willReturn(['https://leaf.example.org']);
+
+        $this->sut()->discover('https://ta.example.org', [], true);
+    }
+
+
+    /**
+     * What is discovered with filters is not all there is, and was returned as if it were.
+     */
+    public function testStoresWhatIsDiscoveredWithFiltersApart(): void
+    {
+        $trustAnchorId = 'https://ta.example.org';
+        $this->entityStatementFetcherMock->method('fromCacheOrWellKnownEndpoint')
+            ->willReturnCallback(fn(string $entityId): MockObject => $this->entityConfigMock(
+                $entityId,
+                $entityId === $trustAnchorId ? ['some'] : [],
+            ));
+        $this->subordinateListingFetcherMock->method('fetch')->willReturnCallback(
+            static fn(string $uri, array $filters): array =>
+            $filters === [] ? ['https://op.example.org', 'https://rp.example.org'] : ['https://op.example.org'],
+        );
+        $this->maxCacheDurationDecoratorMock->method('lowestInSecondsComparedToExpirationTime')->willReturn(3600);
+        $entityCollectionStore = new InMemoryEntityCollectionStore();
+        $built = [];
+        $this->entityCollectionFactoryMock->method('build')->willReturnCallback(
+            function (array $entities, ?int $lastUpdated) use (&$built): EntityCollection {
+                $built[] = array_keys($entities);
+                $this->assertNotNull($lastUpdated);
+                return $this->createStub(EntityCollection::class);
+            },
+        );
+
+        $sut = $this->sut(entityCollectionStore: $entityCollectionStore);
+        $filters = ['intermediate' => 'false', 'entity_type' => ['openid_provider']];
+        $filtered = ['https://op.example.org', $trustAnchorId];
+        $all = ['https://op.example.org', 'https://rp.example.org', $trustAnchorId];
+
+        $sut->discover($trustAnchorId, $filters);
+        $sut->discover($trustAnchorId);
+        // From the store.
+        $sut->discover($trustAnchorId, $filters);
+        $sut->discover($trustAnchorId);
+
+        $this->assertSame([$filtered, $all, $filtered, $all], $built);
+    }
+
+
+    public function testForgetsWhatWasDiscoveredWithTheGivenFiltersOnly(): void
+    {
+        $trustAnchorId = 'https://ta.example.org';
+        $this->entityStatementFetcherMock->method('fromCacheOrWellKnownEndpoint')
+            ->willReturnCallback(fn(string $entityId): MockObject => $this->entityConfigMock($entityId, ['some']));
+        $this->maxCacheDurationDecoratorMock->method('lowestInSecondsComparedToExpirationTime')->willReturn(3600);
+        // For the two collections, and for the one which was forgotten.
+        $this->subordinateListingFetcherMock->expects($this->exactly(3))->method('fetch')->willReturn([]);
+        $filters = ['entity_type' => ['openid_provider']];
+
+        $sut = $this->sut(entityCollectionStore: new InMemoryEntityCollectionStore());
+        $sut->discover($trustAnchorId);
+        $sut->discover($trustAnchorId, $filters);
+        $sut->clear($trustAnchorId, $filters);
+        $sut->discover($trustAnchorId);
+        $sut->discover($trustAnchorId, $filters);
+    }
+
+
+    public function testClearsTheTimeOfWhatItForgetsToo(): void
+    {
+        $this->entityCollectionStoreMock->expects($this->once())->method('clear')->with('https://ta.example.org');
+        $this->entityCollectionStoreMock->expects($this->once())->method('clearLastUpdated')
+            ->with('https://ta.example.org');
+
+        $this->sut()->clear('https://ta.example.org');
+    }
+
+
+    /**
+     * If the store does not take the new time, there must be none, rather than the one of the collection before.
+     */
+    public function testClearsTheTimeOfTheCollectionBeforeFirst(): void
+    {
+        $calls = [];
+        $this->entityStatementFetcherMock->method('fromWellKnownEndpoint')
+            ->willReturn($this->entityConfigMock('https://ta.example.org'));
+
+        foreach (['clearLastUpdated', 'store', 'storeLastUpdated'] as $method) {
+            $this->entityCollectionStoreMock->method($method)->willReturnCallback(
+                static function () use (&$calls, $method): void {
+                    $calls[] = $method;
+                },
+            );
+        }
+
+        $this->sut()->discover('https://ta.example.org', [], true);
+
+        $this->assertSame(['clearLastUpdated', 'store', 'storeLastUpdated'], $calls);
+    }
+
+
+    /**
+     * A list endpoint can have a query with the name of a filter, which a filter without values takes out.
+     */
+    public function testAFilterWithoutValuesIsAFilter(): void
+    {
+        $keys = [];
+        $this->entityStatementFetcherMock->method('fromCacheOrWellKnownEndpoint')
+            ->willReturn($this->entityConfigMock('https://ta.example.org'));
+        $this->entityCollectionStoreMock->method('get')->willReturnCallback(
+            static function (string $key) use (&$keys): ?array {
+                $keys[] = $key;
+
+                return null;
+            },
+        );
+
+        foreach ([[], ['entity_type' => []], ['entity_type' => ['openid_provider']]] as $filters) {
+            $this->sut()->discover('https://ta.example.org', $filters);
+        }
+
+        $this->assertCount(3, array_unique($keys));
+        $this->assertSame('https://ta.example.org', $keys[0]);
+        $this->assertStringStartsWith('https://ta.example.org#', $keys[1]);
+        $this->assertStringStartsWith('https://ta.example.org#', $keys[2]);
+
+        // A key is not a Trust Anchor.
+        $this->sut()->discover($keys[2]);
+        $this->assertNotSame($keys[2], $keys[3]);
     }
 
 
@@ -225,7 +370,7 @@ final class FederationDiscoveryTest extends TestCase
             ->willReturn(3600);
 
         $expectedEntities = [
-            $subId => [], // Should include subId with empty payload on failure
+            $subId => ['sub' => $subId], // Should include subId with nothing else on failure
             $taId => ['sub' => $taId],
         ];
 
@@ -321,6 +466,7 @@ final class FederationDiscoveryTest extends TestCase
         $trustAnchorId = 'https://ta.example.org';
         $collection = $this->createMock(EntityCollection::class);
         $collection->method('getEntities')->willReturn([
+            '7' => [],
             'https://e1.example.org' => [],
             'https://e2.example.org' => [],
         ]);
@@ -329,7 +475,7 @@ final class FederationDiscoveryTest extends TestCase
         $this->entityCollectionFactoryMock->method('build')->willReturn($collection);
 
         $result = $this->sut()->discoverEntityIds($trustAnchorId);
-        $this->assertSame(['https://e1.example.org', 'https://e2.example.org'], $result);
+        $this->assertSame(['7', 'https://e1.example.org', 'https://e2.example.org'], $result);
     }
 
 

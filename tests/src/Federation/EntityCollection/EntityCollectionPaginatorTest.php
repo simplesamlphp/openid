@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
+use SimpleSAML\OpenID\Exceptions\EntityDiscoveryException;
 use SimpleSAML\OpenID\Federation\EntityCollection\EntityCollectionPaginator;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Helpers\Base64Url;
@@ -84,6 +85,28 @@ final class EntityCollectionPaginatorTest extends TestCase
     }
 
 
+    public function testAnEmptyCursorIsNone(): void
+    {
+        $this->base64Url->expects($this->never())->method('decode');
+
+        $result = $this->paginator->paginate(['id1' => ['sub' => 'id1']], 1, '');
+
+        $this->assertSame(['id1' => ['sub' => 'id1']], $result[ClaimsEnum::Entities->value]);
+    }
+
+
+    public function testPaginateRefusesACursorWhichCanNotBeRead(): void
+    {
+        $this->base64Url->method('decode')
+            ->willThrowException(new \InvalidArgumentException('Invalid Base64URL encoded data'));
+
+        $this->expectException(EntityDiscoveryException::class);
+        $this->expectExceptionMessage('The page to start from is not known.');
+
+        $this->paginator->paginate(['id1' => []], 1, '%');
+    }
+
+
     public function testPaginateInvalidCursor(): void
     {
         $entities = [
@@ -96,10 +119,31 @@ final class EntityCollectionPaginatorTest extends TestCase
             ->with('invalid')
             ->willReturn('non-existent');
 
-        // If cursor is not found, it starts from the beginning (offset 0)
-        $result = $this->paginator->paginate($entities, 1, 'invalid');
+        // Not the first page again.
+        $this->expectException(EntityDiscoveryException::class);
+        $this->expectExceptionMessage('The page to start from is not known.');
 
-        $this->assertArrayHasKey('id1', $result[ClaimsEnum::Entities->value]);
-        $this->assertCount(1, $result[ClaimsEnum::Entities->value]);
+        $this->paginator->paginate($entities, 1, 'invalid');
+    }
+
+
+    /**
+     * A superior can list whatever it wants, and PHP makes a number out of a key which looks like one.
+     */
+    public function testFollowsTheCursorOfAnIdentifierWhichIsANumber(): void
+    {
+        $this->base64Url->method('encode')->willReturnArgument(0);
+        $this->base64Url->method('decode')->willReturnArgument(0);
+        $entities = ['0' => [], '1' => [], '2' => [], 'https://op.example.org' => []];
+        $pages = [];
+        $from = null;
+
+        do {
+            $page = $this->paginator->paginate($entities, 1, $from);
+            $pages[] = array_keys($page[ClaimsEnum::Entities->value]);
+            $from = $page[ClaimsEnum::Next->value];
+        } while ($from !== null && count($pages) < 10);
+
+        $this->assertSame([[0], [1], [2], ['https://op.example.org']], $pages);
     }
 }

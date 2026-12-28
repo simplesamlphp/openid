@@ -16,6 +16,7 @@ use SimpleSAML\OpenID\Federation\Factories\EntityStatementFactory;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Jws\JwsFetcher;
 use SimpleSAML\OpenID\Utils\ArtifactFetcher;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * @see \SimpleSAML\Test\OpenID\Federation\EntityStatementFetcherTest
@@ -64,7 +65,30 @@ class EntityStatementFetcher extends JwsFetcher
             ['entityId' => $entityId, 'wellKnownUri' => $wellKnownUri, 'wellKnownEnum' => $wellKnownEnum],
         );
 
-        return $this->fromCacheOrNetwork($wellKnownUri, $deadlineTimestamp);
+        return $this->fromCacheAbout($wellKnownUri, $entityId, $entityId) ??
+        $this->fromNetworkAbout($wellKnownUri, $entityId, $entityId, $deadlineTimestamp);
+    }
+
+
+    /**
+     * Same as fromCacheOrWellKnownEndpoint(), without a look in the cache. What is fetched is cached.
+     *
+     * @param non-empty-string $entityId
+     * @throws \SimpleSAML\OpenID\Exceptions\FetchException
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     */
+    public function fromWellKnownEndpoint(
+        string $entityId,
+        WellKnownEnum $wellKnownEnum = WellKnownEnum::OpenIdFederation,
+        ?float $deadlineTimestamp = null,
+    ): EntityStatement {
+        $wellKnownUri = $wellKnownEnum->uriFor($entityId);
+        $this->logger?->debug(
+            'Entity statement fetch from well-known endpoint.',
+            ['entityId' => $entityId, 'wellKnownUri' => $wellKnownUri, 'wellKnownEnum' => $wellKnownEnum],
+        );
+
+        return $this->fromNetworkAbout($wellKnownUri, $entityId, $entityId, $deadlineTimestamp);
     }
 
 
@@ -87,15 +111,87 @@ class EntityStatementFetcher extends JwsFetcher
             ['subjectId' => $subjectId, 'fetchEndpointUri' => $fetchEndpointUri],
         );
 
-        return $this->fromCacheOrNetwork(
-            $this->helpers->url()->withParams(
-                $fetchEndpointUri,
-                [
-                    ClaimsEnum::Sub->value => $subjectId,
-                ],
+        $uri = $this->helpers->url()->withParams($fetchEndpointUri, [ClaimsEnum::Sub->value => $subjectId]);
+        $issuerId = $entityConfiguration->getIssuer();
+
+        return $this->fromCacheAbout($uri, $subjectId, $issuerId) ??
+        $this->fromNetworkAbout($uri, $subjectId, $issuerId, $deadlineTimestamp);
+    }
+
+
+    /**
+     * The statement in the cache, or null if there is none, or one which is about or from another Entity.
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     * @throws \SimpleSAML\OpenID\Exceptions\FetchException
+     */
+    protected function fromCacheAbout(string $uri, string $subject, string $issuer): ?EntityStatement
+    {
+        $entityStatement = $this->fromCache($uri);
+
+        try {
+            return is_null($entityStatement) ? null : $this->enforceStatement($entityStatement, $subject, $issuer);
+        } catch (EntityStatementException $entityStatementException) {
+            $this->logger?->warning(
+                'Not using an entity statement from the cache: ' . $entityStatementException->getMessage(),
+                ['uri' => $uri],
+            );
+
+            return null;
+        }
+    }
+
+
+    /**
+     * It is cached once it is known to be the one asked for, so another one does not replace what is in the cache.
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     * @throws \SimpleSAML\OpenID\Exceptions\FetchException
+     */
+    protected function fromNetworkAbout(
+        string $uri,
+        string $subject,
+        string $issuer,
+        ?float $deadlineTimestamp,
+    ): EntityStatement {
+        $entityStatement = $this->enforceStatement(
+            $this->fromNetwork(
+                $uri,
+                HttpMethodsEnum::GET,
+                $this->timeoutCeilingOptions($deadlineTimestamp),
+                false,
             ),
-            $deadlineTimestamp,
+            $subject,
+            $issuer,
         );
+        $this->cacheJws($entityStatement, $entityStatement->getToken(), $uri);
+
+        return $entityStatement;
+    }
+
+
+    /**
+     * What is at a URL can be the genuine statement about another Entity.
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\EntityStatementException
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     */
+    protected function enforceStatement(
+        EntityStatement $entityStatement,
+        string $subject,
+        string $issuer,
+    ): EntityStatement {
+        if ($entityStatement->getSubject() !== $subject || $entityStatement->getIssuer() !== $issuer) {
+            throw new EntityStatementException(sprintf(
+                'Expected a statement about %s issued by %s, got one about %s issued by %s.',
+                ValueFormatter::format($subject),
+                ValueFormatter::format($issuer),
+                ValueFormatter::format($entityStatement->getSubject()),
+                ValueFormatter::format($entityStatement->getIssuer()),
+            ));
+        }
+
+        return $entityStatement;
     }
 
 

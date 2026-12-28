@@ -108,6 +108,30 @@ final class EntityCollectionFilterTest extends TestCase
     }
 
 
+    /**
+     * As a query string has it.
+     */
+    public function testTakesOneValueAsAString(): void
+    {
+        $entities = [
+            'https://a.example.org' => [
+                'metadata' => ['openid_provider' => []],
+                'trust_marks' => [['trust_mark_type' => 'https://tm.example.org/a']],
+            ],
+            'https://b.example.org' => [
+                'metadata' => ['openid_relying_party' => []],
+                'trust_marks' => [['trust_mark_type' => 'https://tm.example.org/b']],
+            ],
+        ];
+
+        foreach (
+            [['entity_type' => 'openid_provider'], ['trust_mark_type' => 'https://tm.example.org/a']] as $criteria
+        ) {
+            $this->assertSame(['https://a.example.org'], array_keys($this->filter->filter($entities, $criteria)));
+        }
+    }
+
+
     public function testFilterByQuery(): void
     {
         $entities = [

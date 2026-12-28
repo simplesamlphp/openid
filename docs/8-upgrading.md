@@ -261,6 +261,53 @@ needed, and `validateUsingTrustMarkStatusEndpoint()` returns the
 throws a `TrustMarkException` if the entity configuration it is given is not the one of
 the entity which issued the Trust Mark.
 
+### Federation discovery
+
+- `FederationDiscovery::discover()` stores what it discovers with `$filters` apart. The
+  entities used to be stored by Trust Anchor only, so until they expired, a call without
+  filters got the entities of an earlier one with them, and the other way around. So
+  `EntityCollectionStoreInterface::clear()` with a Trust Anchor doesn't clear what was
+  discovered with filters. The new method `FederationDiscovery::clear()` does, if you give
+  it the same filters in the same order. As before, the statements a collection was made of
+  stay in the cache. To have them fetched too, call `discover()` with `$forceRefresh`.
+- With `$forceRefresh`, the entity configurations are fetched anew too, not only the
+  subordinate listings.
+- An entity whose configuration can't be fetched is in the collection with its `sub`,
+  where its payload used to be empty. So
+  `EntityCollection::toCollectionEndpointResponseArray()` has its `entity_id`.
+- `EntityCollection::paginate()` throws an `EntityDiscoveryException` for a cursor it doesn't
+  know, such as the one of an entity which is no longer there. It returned the first page,
+  so a client which follows `next` could go round in circles. An endpoint of your own answers
+  with the error `page_not_found`. An empty cursor is none.
+- `EntityCollection::filter()` takes one `entity_type` or `trust_mark_type` as a string too.
+  With a string, `trust_mark_type` let every entity through which has any Trust Mark.
+- `FederationDiscovery::discoverEntityIds()` returns strings only.
+- `CacheEntityCollectionStore::getLastUpdated()` returns the time of the last update. It
+  returned `null` for every time the store had written.
+- `EntityStatementFetcher::fromCacheOrWellKnownEndpoint()` and
+  `fromCacheOrFetchEndpoint()` throw an `EntityStatementException` if the statement is
+  not about the entity which was asked for, or not issued by the one expected. The
+  resolver of trust chains did check that, but discovery listed the entity with the
+  metadata of another. Such a statement isn't cached either, and one which is in the
+  cache is fetched anew. The new method `fromWellKnownEndpoint()` does the same without
+  the cache, and `discover()` calls it with `$forceRefresh`: if you override
+  `fromCacheOrWellKnownEndpoint()`, override it too. The other two methods call
+  `fromCache()` and `fromNetwork()` now: if you override `fromCacheOrNetwork()`, override
+  these instead.
+- `InMemoryEntityCollectionStore` keeps no more than 100 collections, and no more than
+  10,000 entities in all of them together, unless the newest collection alone has more. The
+  protected property `$lastUpdatedStore` has the time of its expiration next to each time.
+- `ParsedJws::getToken()` returns the serialization you ask for each time. Once a token was
+  serialized, it returned that one for any other too. The protected property `$token` is
+  gone: `$tokens` has the token by the name of its serialization.
+
+If you implement `EntityCollectionStoreInterface` yourself:
+
+- The first argument of its methods can be a Trust Anchor followed by a fragment which
+  stands for the filters, such as `https://ta.example.org#5e88...`. Use it as an opaque key.
+- Remove the collections an earlier release stored when you upgrade. They can have an
+  entity with the metadata of another. The ones in the cache are not used.
+
 ## 0.16.0
 
 ### Disclosures a verifier would refuse

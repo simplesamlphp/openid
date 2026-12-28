@@ -25,6 +25,7 @@ use SimpleSAML\OpenID\Jwks\Factories\JwksDecoratorFactory;
 use SimpleSAML\OpenID\Jws\JwsDecorator;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Jws\ParsedJws;
+use SimpleSAML\OpenID\Serializers\JwsSerializerEnum;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 use SimpleSAML\OpenID\Utils\ValueFormatter;
 
@@ -410,6 +411,19 @@ final class ParsedJwsTest extends TestCase
         $this->assertSame('token', $sut->getToken());
         // Ensure that serialization happens only once.
         $this->assertSame('token', $sut->getToken());
+    }
+
+
+    public function testSerializesAnewForAnotherSerialization(): void
+    {
+        $this->jwsSerializerManagerDecoratorMock->expects($this->exactly(2))->method('serialize')
+            ->willReturnCallback(static fn(string $serializer): string => $serializer);
+
+        $sut = $this->sut();
+
+        $this->assertSame('jws_compact', $sut->getToken());
+        $this->assertSame('jws_json_flattened', $sut->getToken(JwsSerializerEnum::JsonFlattened));
+        $this->assertSame('jws_compact', $sut->getToken());
     }
 
 

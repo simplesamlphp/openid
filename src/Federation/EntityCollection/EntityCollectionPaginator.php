@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace SimpleSAML\OpenID\Federation\EntityCollection;
 
+use InvalidArgumentException;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
+use SimpleSAML\OpenID\Exceptions\EntityDiscoveryException;
 use SimpleSAML\OpenID\Helpers;
 
 /**
@@ -24,24 +26,34 @@ class EntityCollectionPaginator
      * @param positive-int $limit Maximum number of entries to return
      * @param string|null  $from Opaque cursor (base64 encoded entity ID to start AFTER)
      * @return array{entities: array<string, array<string, mixed>>, next: ?string}
+     * @throws \SimpleSAML\OpenID\Exceptions\EntityDiscoveryException If the cursor is not, or no longer, known.
      */
     public function paginate(array $entities, int $limit, ?string $from = null): array
     {
-        $keys = array_keys($entities);
+        // An identifier which is a number is one as a key too.
+        $entityIds = array_map(strval(...), array_keys($entities));
         $offset = 0;
 
-        if (!is_null($from)) {
-            $fromId = $this->helpers->base64Url()->decode($from);
-            $index = array_search($fromId, $keys, true);
-            if ($index !== false) {
-                $offset = $index + 1;
+        // Clients send an empty cursor with their first request.
+        if (!is_null($from) && $from !== '') {
+            try {
+                $index = array_search($this->helpers->base64Url()->decode($from), $entityIds, true);
+            } catch (InvalidArgumentException) {
+                $index = false;
             }
+
+            // To start from the first page again would send who follows "next" round in circles.
+            if ($index === false) {
+                throw new EntityDiscoveryException('The page to start from is not known.');
+            }
+
+            $offset = $index + 1;
         }
 
         $pageItems = array_slice($entities, $offset, $limit, true);
         $next = null;
 
-        if ($offset + $limit < count($keys)) {
+        if ($offset + $limit < count($entityIds)) {
             $lastIdInPage = array_key_last($pageItems);
             if ($lastIdInPage !== null) {
                 $next = $this->helpers->base64Url()->encode((string)$lastIdInPage);

@@ -54,14 +54,15 @@ class EntityCollection
     public function toCollectionEndpointResponseArray(): array
     {
         $entities = [];
-        foreach ($this->entities as $payload) {
+        foreach ($this->entities as $entityId => $payload) {
             $metadata = $payload[ClaimsEnum::Metadata->value] ?? [];
             if (!is_array($metadata)) {
                 $metadata = [];
             }
 
             $entry = [
-                ClaimsEnum::EntityId->value => $payload[ClaimsEnum::Sub->value] ?? '',
+                // An identifier which is a number is one as a key too.
+                ClaimsEnum::EntityId->value => (string)$entityId,
                 ClaimsEnum::EntityTypes->value => array_keys($metadata),
             ];
 
@@ -94,16 +95,16 @@ class EntityCollection
 
     /**
      * Apply filters to the collection. Supported criteria keys:
-     * - entity_type: array of entity types to include
+     * - entity_type: array of entity types to include, or one of them
      * (e.g. ['openid_relying_party'])
-     * - trust_mark_type: array of trust mark types to include
-     * (e.g. ['https://example.com/marks/approved'])
+     * - trust_mark_type: array of trust mark types to include, or one of them
+     * (e.g. ['https://example.com/marks/approved']). The Trust Marks are not validated.
      * - query: string to search for in display_name, organization_name,
      * and entity_id (case-insensitive)
      *
      * @param array{
-     *    entity_type?: string[],
-     *    trust_mark_type?: string[],
+     *    entity_type?: string|string[],
+     *    trust_mark_type?: string|string[],
      *    query?: string,
      *  } $criteria
      */
@@ -134,6 +135,8 @@ class EntityCollection
     /**
      * @param positive-int $limit Maximum number of entries to return
      * @param string|null $from Opaque cursor (base64 encoded entity ID to start AFTER)
+     * @throws \SimpleSAML\OpenID\Exceptions\EntityDiscoveryException If the cursor is not, or no longer, known. A
+     * federation_collection_endpoint has the error "page_not_found" for it.
      */
     public function paginate(int $limit, ?string $from = null): static
     {

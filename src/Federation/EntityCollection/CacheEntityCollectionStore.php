@@ -6,6 +6,7 @@ namespace SimpleSAML\OpenID\Federation\EntityCollection;
 
 use Psr\Log\LoggerInterface;
 use SimpleSAML\OpenID\Decorators\CacheDecorator;
+use SimpleSAML\OpenID\Exceptions\EntityDiscoveryException;
 use SimpleSAML\OpenID\Helpers;
 use Throwable;
 
@@ -33,18 +34,18 @@ class CacheEntityCollectionStore implements EntityCollectionStoreInterface
     public function store(string $trustAnchorId, array $entities, int $ttl): void
     {
         try {
-            $this->cacheDecorator->set(
-                $entities,
-                $ttl,
-                self::KEY_FEDERATED_ENTITIES,
-                $trustAnchorId,
-            );
+            if (!$this->cacheDecorator->set($entities, $ttl, self::KEY_FEDERATED_ENTITIES, $trustAnchorId)) {
+                throw new EntityDiscoveryException('The cache did not take them.');
+            }
         } catch (Throwable $throwable) {
             $this->logger?->error('Unable to store entities in cache.', [
                 'trustAnchorId' => $trustAnchorId,
-                'entities' => $entities,
+                'numberOfEntities' => count($entities),
                 'exception_message' => $throwable->getMessage(),
             ]);
+
+            // Else the ones from before would be taken for as new as the time of this update says.
+            $this->clear($trustAnchorId);
         }
     }
 
@@ -96,7 +97,7 @@ class CacheEntityCollectionStore implements EntityCollectionStoreInterface
     {
         try {
             $this->cacheDecorator->set(
-                (string)$timestamp,
+                $timestamp,
                 $ttl,
                 self::KEY_LAST_UPDATED,
                 $trustAnchorId,

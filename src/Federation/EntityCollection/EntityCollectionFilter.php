@@ -31,12 +31,13 @@ class EntityCollectionFilter
      * @param array<string, array<string, mixed>> $entities The list of entities
      * to be filtered. Each entity is expected to be an associative array.
      * @param array{
-     *    entity_type?: string[],
-     *    trust_mark_type?: string[],
+     *    entity_type?: string|string[],
+     *    trust_mark_type?: string|string[],
      *    query?: string,
      *  } $criteria The array of filtering criteria. It may contain:
-     *  - 'entity_type': An array of entity types to filter by.
-     *  - 'trust_mark_type': An array of trust mark types to filter by.
+     *  - 'entity_type': An array of entity types to filter by, or one of them.
+     *  - 'trust_mark_type': An array of trust mark types to filter by, or one of them. It is compared with the types
+     *  an entity states for its Trust Marks. Those are not validated here.
      *  - 'query': A string used to perform a case-insensitive search on
      *  specific fields.
      * @return array<string, array<string, mixed>> The filtered list of entities
@@ -46,7 +47,7 @@ class EntityCollectionFilter
     {
         // 1. entity_type
         if (isset($criteria['entity_type']) && $criteria['entity_type'] !== []) {
-            $types = $criteria['entity_type'];
+            $types = (array)$criteria['entity_type'];
             $entities = array_filter($entities, function (array $payload) use ($types): bool {
                 $metadata = $payload[ClaimsEnum::Metadata->value] ?? null;
                 if (!is_array($metadata)) {
@@ -65,7 +66,7 @@ class EntityCollectionFilter
 
         // 2. trust_mark_type
         if (isset($criteria['trust_mark_type']) && $criteria['trust_mark_type'] !== []) {
-            $criteriaTrustMarkTypes = $criteria['trust_mark_type'];
+            $criteriaTrustMarkTypes = (array)$criteria['trust_mark_type'];
             $entities = array_filter($entities, function (array $payload) use ($criteriaTrustMarkTypes): bool {
                 $entityTrustMarks = $payload[ClaimsEnum::TrustMarks->value] ?? null;
                 if (!is_array($entityTrustMarks)) {

@@ -45,7 +45,12 @@ class ParsedJws
      */
     protected ?array $payload = null;
 
-    protected ?string $token = null;
+    /**
+     * One for each serialization and signature asked for.
+     *
+     * @var array<string,string>
+     */
+    protected array $tokens = [];
 
 
     public function __construct(
@@ -333,7 +338,9 @@ class ParsedJws
         JwsSerializerEnum $jwsSerializerEnum = JwsSerializerEnum::Compact,
         ?int $signatureIndex = null,
     ): string {
-        return $this->token ??= $this->jwsSerializerManagerDecorator->serialize(
+        $key = $jwsSerializerEnum->value . ' ' . $signatureIndex;
+
+        return $this->tokens[$key] ??= $this->jwsSerializerManagerDecorator->serialize(
             $jwsSerializerEnum->value,
             $this->jwsDecorator,
             $signatureIndex,
