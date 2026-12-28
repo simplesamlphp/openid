@@ -223,6 +223,44 @@ the `typ` header parameter. It used to return a plain `ParsedJws` without one. I
 override it, change the return type: PHP refuses to load a class which still has
 `ParsedJws` there.
 
+### Trust Mark validation
+
+- The response of a Trust Mark Status endpoint is verified (OpenID Federation 1.0 section
+  8.4.2): it has to be signed by the Trust Mark Issuer, have it as `iss`, and carry the
+  Trust Mark which was asked about in `trust_mark`. Only its status was looked at.
+- `TrustMarkValidator` caches the validation of one Trust Mark, for the configuration of
+  the Trust Anchor, the policy and the additional statuses it was asked for with. It
+  used to be kept by the type of the Trust Mark, so it was taken for any other Trust
+  Mark of that type, and one done without the status endpoint was taken where the
+  endpoint is required.
+- A cached validation runs out with the first thing it rests on, the delegation, the
+  entity configuration of the Trust Anchor, the trust chain of the Trust Mark Issuer and
+  the response of the status endpoint included.
+- The status endpoint is asked after the signature and the delegation of the Trust Mark
+  are verified, not before.
+
+`TrustMarkValidator::isValidationCachedFor()` takes the `TrustMark` in place of its type,
+the entity configurations of the leaf and the Trust Anchor in place of their identifiers,
+and has the policy and the additional statuses as new optional arguments:
+
+```php
+// Before
+$trustMarkValidator->isValidationCachedFor($trustMarkType, $leafEntityId, $trustAnchorId);
+
+// After
+$trustMarkValidator->isValidationCachedFor(
+    $trustMark,
+    $leafEntityConfiguration,
+    $trustAnchorEntityConfiguration,
+);
+```
+
+`validateTrustMarkDelegation()` returns the `TrustMarkDelegation`, or `null` if none is
+needed, and `validateUsingTrustMarkStatusEndpoint()` returns the
+`TrustMarkStatusResponse`. If you override one of them, change its return type. The latter
+throws a `TrustMarkException` if the entity configuration it is given is not the one of
+the entity which issued the Trust Mark.
+
 ## 0.16.0
 
 ### Disclosures a verifier would refuse

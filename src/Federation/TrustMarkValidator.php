@@ -51,62 +51,117 @@ class TrustMarkValidator
 
 
     /**
-     * If cached, validation has already been performed.
+     * Whether this very Trust Mark has been validated for the Entity and with this very configuration of the Trust
+     * Anchor, with the same policy for the Trust Mark Status Endpoint and the same additional statuses.
      *
-     * @param non-empty-string $trustMarkType
-     * @param non-empty-string $leafEntityId
-     * @param non-empty-string $trustAnchorId
+     * @param non-empty-string[] $additionallyValidTrustMarkStatues Array of additional Trust Mark statuses that are
+     * considered valid
      * @throws \Psr\SimpleCache\InvalidArgumentException
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     * @throws \SimpleSAML\OpenID\Exceptions\TrustMarkException
      */
     public function isValidationCachedFor(
-        string $trustMarkType,
-        string $leafEntityId,
-        string $trustAnchorId,
+        TrustMark $trustMark,
+        EntityStatement $leafEntityConfiguration,
+        EntityStatement $trustAnchorEntityConfiguration,
+        ?TrustMarkStatusEndpointUsagePolicyEnum $trustMarkStatusEndpointUsagePolicyEnum = null,
+        array $additionallyValidTrustMarkStatues = [],
     ): bool {
         if (is_null($this->cacheDecorator)) {
             $this->logger?->debug('Cache not available, skipping.');
             return false;
         }
 
+        $trustMarkType = $trustMark->getTrustMarkType();
+        // The entry may be from a validation with a newer configuration of the leaf. This throws if the one given here
+        // has expired, as the validation would.
+        $leafEntityConfiguration->getExpirationTime();
+
+        $isCached = $this->cacheDecorator->get(
+            null,
+            ...$this->cacheKeyElements(
+                $trustMark,
+                $leafEntityConfiguration,
+                $trustAnchorEntityConfiguration,
+                $trustMarkStatusEndpointUsagePolicyEnum ?? $this->getDefaultTrustMarkStatusEndpointUsagePolicyEnum(),
+                $additionallyValidTrustMarkStatues,
+            ),
+        ) === $trustMarkType;
+
         $this->logger?->debug(
             sprintf(
-                'Checking cached Trust Mark %s validation for leaf entity %s under Trust Anchor %s.',
+                'Trust Mark %s validation %s for leaf entity %s under Trust Anchor %s.',
                 $trustMarkType,
-                $leafEntityId,
-                $trustAnchorId,
+                $isCached ? 'found in cache' : 'not cached',
+                $leafEntityConfiguration->getIssuer(),
+                $trustAnchorEntityConfiguration->getIssuer(),
             ),
         );
 
-        if (
-            !is_null($cachedValue = $this->cacheDecorator->get(
-                null,
-                self::CACHE_KEY_PREFIX,
-                $trustMarkType,
-                $leafEntityId,
-                $trustAnchorId,
-            )) && $cachedValue === $trustMarkType
-        ) {
-            $this->logger?->debug(
-                sprintf(
-                    'Trust Mark %s cached validation found for leaf entity %s under Trust Anchor %s.',
-                    $trustMarkType,
-                    $leafEntityId,
-                    $trustAnchorId,
-                ),
-            );
-            return true;
+        return $isCached;
+    }
+
+
+    /**
+     * Same as isValidationCachedFor(), for a Trust Mark which is not parsed yet. One which can not be is not cached
+     * either, and what is wrong with it is for the validation to say.
+     *
+     * @param non-empty-string[] $additionallyValidTrustMarkStatues
+     */
+    protected function isClaimValueValidationCachedFor(
+        TrustMarksClaimValue $trustMarksClaimValue,
+        EntityStatement $leafEntityConfiguration,
+        EntityStatement $trustAnchorEntityConfiguration,
+        JwtTypesEnum $expectedJwtType,
+        TrustMarkStatusEndpointUsagePolicyEnum $trustMarkStatusEndpointUsagePolicyEnum,
+        array $additionallyValidTrustMarkStatues,
+    ): bool {
+        if (is_null($this->cacheDecorator)) {
+            return false;
         }
 
-        $this->logger?->debug(
-            sprintf(
-                'Trust Mark %s validation not cached for leaf entity %s under Trust Anchor %s.',
-                $trustMarkType,
-                $leafEntityId,
-                $trustAnchorId,
-            ),
-        );
+        try {
+            return $this->isValidationCachedFor(
+                $this->validateTrustMarksClaimValue($trustMarksClaimValue, $expectedJwtType),
+                $leafEntityConfiguration,
+                $trustAnchorEntityConfiguration,
+                $trustMarkStatusEndpointUsagePolicyEnum,
+                $additionallyValidTrustMarkStatues,
+            );
+        } catch (Throwable $throwable) {
+            $this->logger?->debug('Not looking for a Trust Mark in the cache: ' . $throwable->getMessage());
 
-        return false;
+            return false;
+        }
+    }
+
+
+    /**
+     * All that the outcome of a validation depends on, but for time and what the other parties publish. The
+     * configuration of the Trust Anchor is the caller's, and it says who may issue the Trust Mark, and who owns it.
+     *
+     * @param non-empty-string[] $additionallyValidTrustMarkStatues
+     * @return non-empty-list<string>
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     */
+    protected function cacheKeyElements(
+        TrustMark $trustMark,
+        EntityStatement $leafEntityConfiguration,
+        EntityStatement $trustAnchorEntityConfiguration,
+        TrustMarkStatusEndpointUsagePolicyEnum $trustMarkStatusEndpointUsagePolicyEnum,
+        array $additionallyValidTrustMarkStatues,
+    ): array {
+        $additionallyValidTrustMarkStatues = array_unique($additionallyValidTrustMarkStatues);
+        sort($additionallyValidTrustMarkStatues);
+
+        return [
+            self::CACHE_KEY_PREFIX,
+            $trustMark->getToken(),
+            $leafEntityConfiguration->getIssuer(),
+            $trustAnchorEntityConfiguration->getToken(),
+            $trustMarkStatusEndpointUsagePolicyEnum->name,
+            ...$additionallyValidTrustMarkStatues,
+        ];
     }
 
 
@@ -128,17 +183,24 @@ class TrustMarkValidator
         ?TrustMarkStatusEndpointUsagePolicyEnum $trustMarkStatusEndpointUsagePolicyEnum = null,
         array $additionallyValidTrustMarkStatues = [],
     ): void {
-        if (
-            $this->isValidationCachedFor(
-                $trustMarkType,
-                $leafEntityConfiguration->getIssuer(),
-                $trustAnchorEntityConfiguration->getIssuer(),
-            )
-        ) {
-            return;
-        }
-
         $trustMarkStatusEndpointUsagePolicyEnum ??= $this->getDefaultTrustMarkStatusEndpointUsagePolicyEnum();
+
+        // All of them before any is validated: one which is not valid would be validated in vain each time otherwise,
+        // with all that is fetched for it, although a later one is in the cache.
+        foreach ($leafEntityConfiguration->getTrustMarks()?->getAllFor($trustMarkType) ?? [] as $trustMarksClaimValue) {
+            if (
+                $this->isClaimValueValidationCachedFor(
+                    $trustMarksClaimValue,
+                    $leafEntityConfiguration,
+                    $trustAnchorEntityConfiguration,
+                    $expectedJwtType,
+                    $trustMarkStatusEndpointUsagePolicyEnum,
+                    $additionallyValidTrustMarkStatues,
+                )
+            ) {
+                return;
+            }
+        }
 
         $this->doForTrustMarkType(
             $trustMarkType,
@@ -299,17 +361,20 @@ class TrustMarkValidator
         ?TrustMarkStatusEndpointUsagePolicyEnum $trustMarkStatusEndpointUsagePolicyEnum = null,
         array $additionallyValidTrustMarkStatues = [],
     ): void {
+        $trustMarkStatusEndpointUsagePolicyEnum ??= $this->getDefaultTrustMarkStatusEndpointUsagePolicyEnum();
+
         if (
-            $this->isValidationCachedFor(
-                $trustMarksClaimValue->getTrustMarkType(),
-                $leafEntityConfiguration->getIssuer(),
-                $trustAnchorEntityConfiguration->getIssuer(),
+            $this->isClaimValueValidationCachedFor(
+                $trustMarksClaimValue,
+                $leafEntityConfiguration,
+                $trustAnchorEntityConfiguration,
+                $expectedJwtType,
+                $trustMarkStatusEndpointUsagePolicyEnum,
+                $additionallyValidTrustMarkStatues,
             )
         ) {
             return;
         }
-
-        $trustMarkStatusEndpointUsagePolicyEnum ??= $this->getDefaultTrustMarkStatusEndpointUsagePolicyEnum();
 
         $this->doForTrustMarksClaimValue(
             $trustMarksClaimValue,
@@ -439,17 +504,19 @@ class TrustMarkValidator
         ?TrustMarkStatusEndpointUsagePolicyEnum $trustMarkStatusEndpointUsagePolicyEnum = null,
         array $additionallyValidTrustMarkStatues = [],
     ): void {
+        $trustMarkStatusEndpointUsagePolicyEnum ??= $this->getDefaultTrustMarkStatusEndpointUsagePolicyEnum();
+
         if (
             $this->isValidationCachedFor(
-                $trustMark->getTrustMarkType(),
-                $leafEntityConfiguration->getIssuer(),
-                $trustAnchorEntityConfiguration->getIssuer(),
+                $trustMark,
+                $leafEntityConfiguration,
+                $trustAnchorEntityConfiguration,
+                $trustMarkStatusEndpointUsagePolicyEnum,
+                $additionallyValidTrustMarkStatues,
             )
         ) {
             return;
         }
-
-        $trustMarkStatusEndpointUsagePolicyEnum ??= $this->getDefaultTrustMarkStatusEndpointUsagePolicyEnum();
 
         $this->doForTrustMark(
             $trustMark,
@@ -497,31 +564,41 @@ class TrustMarkValidator
 
         // If Trust Mark Issuer is the Trust Anchor itself, we don't have to resolve a chain, as Trust Anchor is trusted
         // out-of-band. Otherwise, we have to resolve trust for Trust Mark Issuer.
-        $trustMarkIssuerEntityConfiguration =
-        $trustMark->getIssuer() === $trustAnchorEntityConfiguration->getIssuer() ?
-        $trustAnchorEntityConfiguration :
-        $this->validateTrustChainForTrustMarkIssuer(
-            $trustMark,
-            $trustAnchorEntityConfiguration,
-        )->getResolvedLeaf();
-
-        if (
-            $this->shouldUseTrustMarkStatusEndpoint(
-                $trustMark,
-                $trustMarkIssuerEntityConfiguration,
-                $trustMarkStatusEndpointUsagePolicyEnum,
-            )
-        ) {
-            $this->validateUsingTrustMarkStatusEndpoint(
-                $trustMark,
-                $trustMarkIssuerEntityConfiguration,
-                $additionallyValidTrustMarkStatues,
-            );
-        }
+        $trustMarkIssuerChain = $trustMark->getIssuer() === $trustAnchorEntityConfiguration->getIssuer() ?
+        null :
+        $this->validateTrustChainForTrustMarkIssuer($trustMark, $trustAnchorEntityConfiguration);
+        $trustMarkIssuerEntityConfiguration = $trustMarkIssuerChain?->getResolvedLeaf() ??
+        $trustAnchorEntityConfiguration;
 
         $this->validateTrustMarkSignature($trustMark, $trustMarkIssuerEntityConfiguration);
 
-        $this->validateTrustMarkDelegation($trustMark, $trustAnchorEntityConfiguration);
+        $trustMarkDelegation = $this->validateTrustMarkDelegation($trustMark, $trustAnchorEntityConfiguration);
+
+        // Last, so that nothing is sent for a Trust Mark which is not valid in any case.
+        $trustMarkStatusResponse = $this->shouldUseTrustMarkStatusEndpoint(
+            $trustMark,
+            $trustMarkIssuerEntityConfiguration,
+            $trustMarkStatusEndpointUsagePolicyEnum,
+        ) ? $this->validateUsingTrustMarkStatusEndpoint(
+            $trustMark,
+            $trustMarkIssuerEntityConfiguration,
+            $additionallyValidTrustMarkStatues,
+        ) : null;
+
+        // The earliest of all the validation rests on. This throws for one which has expired by now: requests to other
+        // parties were made after some of them were read.
+        $trustMarkIssuerChain?->validateExpirationTime();
+        $expirationTime = min(array_filter(
+            [
+                $leafEntityConfiguration->getExpirationTime(),
+                $trustAnchorEntityConfiguration->getExpirationTime(),
+                $trustMark->getExpirationTime(),
+                $trustMarkDelegation?->getExpirationTime(),
+                $trustMarkIssuerChain?->getResolvedExpirationTime(),
+                $trustMarkStatusResponse?->getExpirationTime(),
+            ],
+            is_int(...),
+        ));
 
         $this->logger?->debug(sprintf(
             'Trust Mark %s validated for leaf entity %s under Trust Anchor %s.',
@@ -531,15 +608,7 @@ class TrustMarkValidator
         ));
 
         if (!is_null($this->cacheDecorator)) {
-            $expirationTime = $leafEntityConfiguration->getExpirationTime();
-            $leafEntityConfigurationExpirationTime = $expirationTime;
-            if (!is_null($trustMarkExpirationTime = $trustMark->getExpirationTime())) {
-                $expirationTime = min(
-                    $leafEntityConfigurationExpirationTime,
-                    $trustMarkExpirationTime,
-                );
-            }
-
+            // No longer than that.
             $cacheTtl = $this->maxCacheDurationDecorator->lowestInSecondsComparedToExpirationTime($expirationTime);
             $this->logger?->debug(sprintf(
                 'Caching Trust Mark %s validation for leaf entity %s under Trust Anchor %s with TTL %s.',
@@ -549,18 +618,25 @@ class TrustMarkValidator
                 $cacheTtl,
             ));
             try {
-                $this->cacheDecorator->set(
+                $isCached = $this->cacheDecorator->set(
                     $trustMark->getTrustMarkType(),
                     $cacheTtl,
-                    self::CACHE_KEY_PREFIX,
-                    $trustMark->getTrustMarkType(),
-                    $leafEntityConfiguration->getIssuer(),
-                    $trustAnchorEntityConfiguration->getIssuer(),
+                    ...$this->cacheKeyElements(
+                        $trustMark,
+                        $leafEntityConfiguration,
+                        $trustAnchorEntityConfiguration,
+                        $trustMarkStatusEndpointUsagePolicyEnum,
+                        $additionallyValidTrustMarkStatues,
+                    ),
                 );
+
+                if (!$isCached) {
+                    throw new TrustMarkException('The cache did not take it.');
+                }
             } catch (Throwable $exception) {
                 $this->logger?->error(sprintf(
                     'Error caching Trust Mark %s validation for leaf entity %s under Trust Anchor %s with TTL' .
-                    ' %s. Error wa: %s.',
+                    ' %s. Error was: %s.',
                     $trustMark->getTrustMarkType(),
                     $leafEntityConfiguration->getIssuer(),
                     $trustAnchorEntityConfiguration->getIssuer(),
@@ -768,6 +844,8 @@ class TrustMarkValidator
 
 
     /**
+     * @return ?\SimpleSAML\OpenID\Federation\TrustMarkDelegation The delegation, or null if the Trust Anchor names no
+     * owner of the Trust Mark, so that none is needed.
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @throws \SimpleSAML\OpenID\Exceptions\TrustMarkDelegationException
      * @throws \SimpleSAML\OpenID\Exceptions\EntityStatementException
@@ -777,7 +855,7 @@ class TrustMarkValidator
     public function validateTrustMarkDelegation(
         TrustMark $trustMark,
         EntityStatement $trustAnchorEntityConfiguration,
-    ): void {
+    ): ?TrustMarkDelegation {
         $this->logger?->debug('Validating Trust Mark delegation.');
         // If the Trust Mark Type identifier appears in the trust_mark_owners claim of the Trust Anchor's Entity
         // Configuration, verify that the Trust Mark contains a delegation claim.
@@ -790,7 +868,7 @@ class TrustMarkValidator
                     $trustAnchorEntityConfiguration->getIssuer(),
                 ),
             );
-            return;
+            return null;
         }
 
         $this->logger?->debug(
@@ -808,7 +886,7 @@ class TrustMarkValidator
                     $trustMark->getTrustMarkType(),
                 ),
             );
-            return;
+            return null;
         }
 
         $this->logger?->debug(
@@ -902,6 +980,8 @@ class TrustMarkValidator
         $this->logger?->debug('Trust Mark Type claim validated.');
 
         $this->logger?->debug('Trust Mark delegation validated.');
+
+        return $trustMarkDelegation;
     }
 
 
@@ -956,6 +1036,7 @@ class TrustMarkValidator
     /**
      * @param non-empty-string[] $additionallyValidStatues Array of additional statuses that are considered valid
      * in addition to those defined by the OpenID Federation specification.
+     * @return \SimpleSAML\OpenID\Federation\TrustMarkStatusResponse The response with a status which is valid.
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @throws \SimpleSAML\OpenID\Exceptions\TrustMarkException
      * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
@@ -965,8 +1046,21 @@ class TrustMarkValidator
         TrustMark $trustMark,
         EntityStatement $trustMarkIssuerEntityConfiguration,
         array $additionallyValidStatues = [],
-    ): void {
+    ): TrustMarkStatusResponse {
         $this->logger?->debug('Validating Trust Mark using Trust Mark Status Endpoint.');
+
+        // The subject too, since the issuer can have made a statement about another Entity, with that one's keys.
+        if (
+            $trustMarkIssuerEntityConfiguration->getIssuer() !== $trustMark->getIssuer() ||
+            $trustMarkIssuerEntityConfiguration->getSubject() !== $trustMark->getIssuer()
+        ) {
+            throw new TrustMarkException(sprintf(
+                'Trust Mark is issued by %s, which can not be asked for its status with a statement of %s about %s.',
+                ValueFormatter::format($trustMark->getIssuer()),
+                ValueFormatter::format($trustMarkIssuerEntityConfiguration->getIssuer()),
+                ValueFormatter::format($trustMarkIssuerEntityConfiguration->getSubject()),
+            ));
+        }
 
         try {
             $trustMarkStatusResponse = $this->trustMarkStatusResponseFetcher->fromFederationTrustMarkStatusEndpoint(
@@ -981,6 +1075,12 @@ class TrustMarkValidator
 
             throw new TrustMarkException($message, $throwable->getCode(), $throwable);
         }
+
+        $this->validateTrustMarkStatusResponse(
+            $trustMarkStatusResponse,
+            $trustMark,
+            $trustMarkIssuerEntityConfiguration,
+        );
 
         $this->logger?->debug(
             'Successfully fetched Trust Mark Status from Trust Mark Status Endpoint.',
@@ -997,7 +1097,7 @@ class TrustMarkValidator
 
             if ($trustMarkStatusEnum->isValid()) {
                 $this->logger?->debug('Trust Mark Status is valid.');
-                return;
+                return $trustMarkStatusResponse;
             }
 
             throw new TrustMarkStatusException(
@@ -1024,11 +1124,45 @@ class TrustMarkValidator
                     'additionallyValidStatues' => $additionallyValidStatues,
                 ],
             );
-            return;
+            return $trustMarkStatusResponse;
         }
 
         throw new TrustMarkStatusException(
             sprintf('Trust Mark Status %s is not valid.', $trustMarkStatusResponse->getStatus()),
         );
+    }
+
+
+    /**
+     * OpenID Federation 1.0 section 8.4.2: the response is signed by the Trust Mark Issuer, and names the Trust Mark it
+     * is about. So it is not enough that it comes from the URL of the endpoint.
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\TrustMarkStatusException
+     */
+    protected function validateTrustMarkStatusResponse(
+        TrustMarkStatusResponse $trustMarkStatusResponse,
+        TrustMark $trustMark,
+        EntityStatement $trustMarkIssuerEntityConfiguration,
+    ): void {
+        try {
+            $trustMarkStatusResponse->verifyWithKeySet($trustMarkIssuerEntityConfiguration->getJwks()->getValue());
+
+            if ($trustMarkStatusResponse->getIssuer() !== $trustMarkIssuerEntityConfiguration->getIssuer()) {
+                throw new TrustMarkStatusException(sprintf(
+                    'it is issued by %s, not by %s',
+                    ValueFormatter::format($trustMarkStatusResponse->getIssuer()),
+                    $trustMarkIssuerEntityConfiguration->getIssuer(),
+                ));
+            }
+
+            if ($trustMarkStatusResponse->getTrustMark() !== $trustMark->getToken()) {
+                throw new TrustMarkStatusException('it is about another Trust Mark');
+            }
+        } catch (Throwable $throwable) {
+            $message = sprintf('Trust Mark Status response is not valid: %s.', rtrim($throwable->getMessage(), '.'));
+            $this->logger?->error($message);
+
+            throw new TrustMarkStatusException($message, (int)$throwable->getCode(), $throwable);
+        }
     }
 }

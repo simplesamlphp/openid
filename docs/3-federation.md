@@ -313,9 +313,17 @@ Federation tools expose Trust Mark Validator with several methods for validating
 Trust Marks, with the most common one being the one to validate Trust Mark for
 some entity simply based on the Trust Mark Type.
 
-If cache is used, Trust Mark validation will be cached with cache TTL being the
-minimum expiration time of Trust Mark, Leaf Entity Statement or
-`maxCacheDuration`, whatever is smaller.
+If cache is used, the validation of a Trust Mark is cached for `maxCacheDuration`, or
+until the first thing it rests on expires: the Trust Mark, its delegation, the entity
+configurations of the leaf and the Trust Anchor, the trust chain of the Trust Mark
+Issuer, or the response of the Trust Mark Status endpoint. It is used for the same Trust
+Mark only, and only when asked for with the same configuration of the Trust Anchor, the
+same policy for the Trust Mark Status endpoint and the same additional statuses.
+
+Whether a Trust Mark is revoked is only known from the Trust Mark Status endpoint, which
+is not used by default. Where it matters, choose a policy which has the endpoint asked
+for the Trust Marks in question (`TrustMarkStatusEndpointUsagePolicyEnum`), and use the
+`do...` methods, since a cached validation doesn't ask again until it runs out.
 
 ```php
 // ...
