@@ -23,6 +23,7 @@ use SimpleSAML\OpenID\Jws\JwsDecorator;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\VerifiableCredentials\KeyAttestation;
 
 #[CoversClass(KeyAttestation::class)]
@@ -34,6 +35,7 @@ use SimpleSAML\OpenID\VerifiableCredentials\KeyAttestation;
 #[UsesClass(Helpers\Type::class)]
 #[UsesClass(ParsedJws::class)]
 #[UsesClass(SignatureAlgorithmEnum::class)]
+#[UsesClass(ValueFormatter::class)]
 final class KeyAttestationTest extends TestCase
 {
     /**

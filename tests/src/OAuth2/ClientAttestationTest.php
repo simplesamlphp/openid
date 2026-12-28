@@ -26,6 +26,7 @@ use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\OAuth2\ClientAttestation;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(ClientAttestation::class)]
 #[UsesClass(DateIntervalDecorator::class)]
@@ -36,6 +37,7 @@ use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 #[UsesClass(Helpers\Type::class)]
 #[UsesClass(ParsedJws::class)]
 #[UsesClass(SignatureAlgorithmEnum::class)]
+#[UsesClass(ValueFormatter::class)]
 final class ClientAttestationTest extends TestCase
 {
     /**

@@ -38,6 +38,7 @@ use SimpleSAML\OpenID\TokenStatusList\Factories\StatusListFactory;
 use SimpleSAML\OpenID\TokenStatusList\Factories\StatusListTokenFactory;
 use SimpleSAML\OpenID\TokenStatusList\StatusList;
 use SimpleSAML\OpenID\TokenStatusList\StatusListToken;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(StatusListTokenFactory::class)]
 #[UsesClass(ParsedJwsFactory::class)]
@@ -67,6 +68,7 @@ use SimpleSAML\OpenID\TokenStatusList\StatusListToken;
 #[UsesClass(JwsVerifierDecorator::class)]
 #[UsesClass(SupportedAlgorithms::class)]
 #[UsesClass(SupportedSerializers::class)]
+#[UsesClass(ValueFormatter::class)]
 final class StatusListTokenFactoryTest extends TestCase
 {
     protected const URI = 'https://example.com/statuslists/1';

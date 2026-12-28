@@ -13,6 +13,7 @@ use Psr\Log\LoggerInterface;
 use SimpleSAML\OpenID\Decorators\HttpClientDecorator;
 use SimpleSAML\OpenID\Network\AddressPinner;
 use SimpleSAML\OpenID\Network\DestinationPolicy;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Throwable;
 
 /**
@@ -305,7 +306,7 @@ class HttpClientDecoratorFactory
                     'HTTP client option "%s" is set to %s, which disables the timeout. A single unresponsive ' .
                     'remote entity can then occupy a worker indefinitely.',
                     $timeoutOption,
-                    var_export($configuredTimeout, true),
+                    ValueFormatter::format($configuredTimeout),
                 ),
             );
         }
@@ -333,7 +334,7 @@ class HttpClientDecoratorFactory
                 sprintf(
                     'HTTP client option "allow_redirects" permits %s redirect hops, more than the library ' .
                     'default of %s. Each hop is another fetch a remote entity can make the deployment perform.',
-                    var_export($configuredMaxHops, true),
+                    ValueFormatter::format($configuredMaxHops),
                     $defaultMaxHops,
                 ),
             );

@@ -56,6 +56,7 @@ use SimpleSAML\OpenID\TokenStatusList\StatusReference;
 use SimpleSAML\OpenID\TokenStatusList\StatusResolver;
 use SimpleSAML\OpenID\TokenStatusList\StatusResult;
 use SimpleSAML\OpenID\Utils\ArtifactFetcher;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(TokenStatusList::class)]
 #[UsesClass(DateIntervalDecorator::class)]
@@ -103,6 +104,7 @@ use SimpleSAML\OpenID\Utils\ArtifactFetcher;
 #[UsesClass(StatusClaim::class)]
 #[UsesClass(StatusResolver::class)]
 #[UsesClass(StatusResult::class)]
+#[UsesClass(ValueFormatter::class)]
 final class TokenStatusListTest extends TestCase
 {
     protected const URI = 'https://example.com/statuslists/1';

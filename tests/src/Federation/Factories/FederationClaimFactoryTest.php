@@ -21,6 +21,7 @@ use SimpleSAML\OpenID\Federation\Claims\TrustMarksClaimBag;
 use SimpleSAML\OpenID\Federation\Claims\TrustMarksClaimValue;
 use SimpleSAML\OpenID\Federation\Factories\FederationClaimFactory;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\ValueAbstracts\JwksClaim;
 use stdClass;
 
@@ -37,6 +38,7 @@ use stdClass;
 #[UsesClass(TrustMarkOwnersClaimBag::class)]
 #[UsesClass(TrustMarkIssuersClaimBag::class)]
 #[UsesClass(TrustMarkIssuersClaimValue::class)]
+#[UsesClass(ValueFormatter::class)]
 final class FederationClaimFactoryTest extends TestCase
 {
     protected Helpers $helpers;

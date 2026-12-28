@@ -14,12 +14,14 @@ use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\TokenStatusList\Factories\StatusReferenceFactory;
 use SimpleSAML\OpenID\TokenStatusList\StatusClaim;
 use SimpleSAML\OpenID\TokenStatusList\StatusReference;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(StatusReferenceFactory::class)]
 #[UsesClass(StatusReference::class)]
 #[UsesClass(StatusClaim::class)]
 #[UsesClass(Helpers::class)]
 #[UsesClass(Helpers\Type::class)]
+#[UsesClass(ValueFormatter::class)]
 final class StatusReferenceFactoryTest extends TestCase
 {
     protected function sut(): StatusReferenceFactory

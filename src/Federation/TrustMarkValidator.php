@@ -15,6 +15,7 @@ use SimpleSAML\OpenID\Exceptions\TrustMarkStatusException;
 use SimpleSAML\OpenID\Federation\Claims\TrustMarksClaimValue;
 use SimpleSAML\OpenID\Federation\Factories\TrustMarkDelegationFactory;
 use SimpleSAML\OpenID\Federation\Factories\TrustMarkFactory;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Throwable;
 
 /**
@@ -407,8 +408,8 @@ class TrustMarkValidator
                     sprintf(
                         "Trust Mark Claim value for '%s' is different from Trust Mark JWT value: %s != %s",
                         $key,
-                        var_export($value, true),
-                        var_export($trustMarkPayload[$key], true),
+                        ValueFormatter::format($value),
+                        ValueFormatter::format($trustMarkPayload[$key]),
                     ),
                 );
             }

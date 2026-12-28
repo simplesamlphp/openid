@@ -14,6 +14,7 @@ use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Jwks\Factories\JwksDecoratorFactory;
 use SimpleSAML\OpenID\Serializers\JwsSerializerEnum;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\X509\CertificateChain;
 use Throwable;
 
@@ -147,13 +148,7 @@ class ParsedJws
         throw new JwsException(
             sprintf(
                 'Token marks header parameters as critical, and none are supported: %s.',
-                implode(
-                    ', ',
-                    array_map(
-                        static fn(mixed $value): string => var_export($value, true),
-                        is_array($crit) ? $crit : [$crit],
-                    ),
-                ),
+                ValueFormatter::format($crit),
             ),
         );
     }
@@ -185,7 +180,7 @@ class ParsedJws
             sprintf(
                 'Token carries the %s header parameter, which a JWT may not use: %s.',
                 $claimKey,
-                var_export($this->getHeaderClaim($claimKey), true),
+                ValueFormatter::format($this->getHeaderClaim($claimKey)),
             ),
         );
     }
@@ -495,7 +490,7 @@ class ParsedJws
             return [$aud];
         }
 
-        throw new JwsException(sprintf('Invalid audience claim format: %s', var_export($aud, true)));
+        throw new JwsException(sprintf('Invalid audience claim format: %s', ValueFormatter::format($aud)));
     }
 
 

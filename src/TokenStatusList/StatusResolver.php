@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
 use SimpleSAML\OpenID\Exceptions\OpenIdException;
 use SimpleSAML\OpenID\Exceptions\StatusListTokenException;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * Relying Party side resolution of the status of a Referenced Token.
@@ -150,8 +151,8 @@ class StatusResolver
                 sprintf(
                     '%s Subject was %s, expected %s.',
                     $message,
-                    var_export($subject, true),
-                    var_export($statusReference->getUri(), true),
+                    ValueFormatter::format($subject),
+                    ValueFormatter::format($statusReference->getUri()),
                 ),
             );
         }

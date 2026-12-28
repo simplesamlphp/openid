@@ -35,6 +35,7 @@ use SimpleSAML\OpenID\Serializers\JwsSerializerEnum;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 use SimpleSAML\OpenID\SupportedAlgorithms;
 use SimpleSAML\OpenID\SupportedSerializers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\X509\Certificate;
 use SimpleSAML\OpenID\X509\CertificateChain;
 use SimpleSAML\OpenID\X509\CertificatePathValidator;
@@ -76,6 +77,7 @@ use SpomkyLabs\Pki\CryptoTypes\Asymmetric\PrivateKeyInfo;
 #[UsesClass(JwsVerifierDecorator::class)]
 #[UsesClass(SupportedAlgorithms::class)]
 #[UsesClass(SupportedSerializers::class)]
+#[UsesClass(ValueFormatter::class)]
 final class ParsedJwsX509CertificateChainTest extends TestCase
 {
     protected Helpers $helpers;

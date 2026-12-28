@@ -11,11 +11,13 @@ use SimpleSAML\OpenID\Codebooks\MetadataPolicyOperatorsEnum;
 use SimpleSAML\OpenID\Exceptions\MetadataPolicyException;
 use SimpleSAML\OpenID\Federation\MetadataPolicyApplicator;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(MetadataPolicyApplicator::class)]
 #[UsesClass(MetadataPolicyOperatorsEnum::class)]
 #[UsesClass(Helpers::class)]
 #[UsesClass(Helpers\Arr::class)]
+#[UsesClass(ValueFormatter::class)]
 final class MetadataPolicyApplicatorTest extends TestCase
 {
     protected Helpers $helpers;

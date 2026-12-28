@@ -32,10 +32,12 @@ use SimpleSAML\OpenID\Federation\TrustMarkDelegation;
 use SimpleSAML\OpenID\Federation\TrustMarkStatusResponse;
 use SimpleSAML\OpenID\Federation\TrustMarkStatusResponseFetcher;
 use SimpleSAML\OpenID\Federation\TrustMarkValidator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(TrustMarkValidator::class)]
 #[UsesClass(CacheDecorator::class)]
 #[UsesClass(TrustMarkStatusEnum::class)]
+#[UsesClass(ValueFormatter::class)]
 final class TrustMarkValidatorTest extends TestCase
 {
     protected MockObject $trustChainResolverMock;

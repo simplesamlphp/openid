@@ -25,6 +25,7 @@ use SimpleSAML\OpenID\Jws\JwsDecorator;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(ParsedJws::class)]
 #[UsesClass(SignatureAlgorithmEnum::class)]
@@ -32,6 +33,7 @@ use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 #[UsesClass(Helpers::class)]
 #[UsesClass(Helpers\Json::class)]
 #[UsesClass(Helpers\Type::class)]
+#[UsesClass(ValueFormatter::class)]
 final class ParsedJwsTest extends TestCase
 {
     /**

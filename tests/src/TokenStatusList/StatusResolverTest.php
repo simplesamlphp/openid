@@ -21,6 +21,7 @@ use SimpleSAML\OpenID\TokenStatusList\StatusListTokenFetcher;
 use SimpleSAML\OpenID\TokenStatusList\StatusReference;
 use SimpleSAML\OpenID\TokenStatusList\StatusResolver;
 use SimpleSAML\OpenID\TokenStatusList\StatusResult;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(StatusResolver::class)]
 #[UsesClass(StatusResult::class)]
@@ -30,6 +31,7 @@ use SimpleSAML\OpenID\TokenStatusList\StatusResult;
 #[UsesClass(Helpers::class)]
 #[UsesClass(Helpers\Base64Url::class)]
 #[UsesClass(Helpers\Type::class)]
+#[UsesClass(ValueFormatter::class)]
 final class StatusResolverTest extends TestCase
 {
     protected const URI = 'https://example.com/statuslists/1';

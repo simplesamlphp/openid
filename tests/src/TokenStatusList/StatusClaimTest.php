@@ -10,11 +10,13 @@ use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\TokenStatusList\StatusClaim;
 use SimpleSAML\OpenID\TokenStatusList\StatusReference;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(StatusClaim::class)]
 #[UsesClass(StatusReference::class)]
 #[UsesClass(Helpers::class)]
 #[UsesClass(Helpers\Type::class)]
+#[UsesClass(ValueFormatter::class)]
 final class StatusClaimTest extends TestCase
 {
     protected function sut(?StatusReference $statusReference = null): StatusClaim

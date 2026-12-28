@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace SimpleSAML\Test\OpenID\VerifiableCredentials\VcDataModel2\Factories;
 
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Factories\ClaimFactory;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel\Claims\AbstractIdentifiedTypedClaimValue;
 use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel\Claims\AbstractTypedClaimValue;
 use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel\Claims\TypeClaimValue;
@@ -31,6 +33,7 @@ use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel2\Factories\VcDataModel2C
 #[\PHPUnit\Framework\Attributes\UsesClass(AbstractIdentifiedTypedClaimValue::class)]
 #[\PHPUnit\Framework\Attributes\UsesClass(AbstractTypedClaimValue::class)]
 #[\PHPUnit\Framework\Attributes\UsesClass(VcDataModelClaimFactory::class)]
+#[UsesClass(ValueFormatter::class)]
 final class VcDataModel2ClaimFactoryTest extends TestCase
 {
     protected Helpers $helpers;

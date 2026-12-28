@@ -17,6 +17,7 @@ use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 use SimpleSAML\OpenID\TokenStatusList\Factories\StatusListFactory;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * Status List Token in JWT format, embedding a Status List into a signed token.
@@ -136,7 +137,7 @@ class StatusListToken extends ParsedJws
 
         if ($ttl <= 0) {
             throw new StatusListTokenException(
-                sprintf('Time To Live claim must be a positive number, %s given.', var_export($ttl, true)),
+                sprintf('Time To Live claim must be a positive number, %s given.', ValueFormatter::format($ttl)),
             );
         }
 
@@ -147,7 +148,7 @@ class StatusListToken extends ParsedJws
             throw new StatusListTokenException(
                 sprintf(
                     'Time To Live claim is outside the representable range: %s given.',
-                    var_export($ttl, true),
+                    ValueFormatter::format($ttl),
                 ),
             );
         }

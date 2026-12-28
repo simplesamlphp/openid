@@ -13,9 +13,11 @@ use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Codebooks\UriPattern;
 use SimpleSAML\OpenID\Exceptions\InvalidValueException;
 use SimpleSAML\OpenID\Helpers\Type;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(Type::class)]
 #[UsesClass(UriPattern::class)]
+#[UsesClass(ValueFormatter::class)]
 final class TypeTest extends TestCase
 {
     protected function sut(): Type

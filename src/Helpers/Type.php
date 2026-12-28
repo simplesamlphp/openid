@@ -7,6 +7,7 @@ namespace SimpleSAML\OpenID\Helpers;
 use JsonSerializable;
 use SimpleSAML\OpenID\Codebooks\UriPattern;
 use SimpleSAML\OpenID\Exceptions\InvalidValueException;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Stringable;
 use Traversable;
 
@@ -528,6 +529,6 @@ class Type
     {
         return $message .
         (is_string($context) ? ' Context: ' . $context : '') .
-        ' Value was: ' . var_export($value, true);
+        ' Value was: ' . ValueFormatter::format($value);
     }
 }

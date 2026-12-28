@@ -21,6 +21,7 @@ use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\TokenStatusList\Factories\StatusListFactory;
 use SimpleSAML\OpenID\TokenStatusList\StatusList;
 use SimpleSAML\OpenID\TokenStatusList\StatusListToken;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(StatusListToken::class)]
 #[UsesClass(ParsedJws::class)]
@@ -31,6 +32,7 @@ use SimpleSAML\OpenID\TokenStatusList\StatusListToken;
 #[UsesClass(Helpers\Json::class)]
 #[UsesClass(Helpers\Type::class)]
 #[UsesClass(SignatureAlgorithmEnum::class)]
+#[UsesClass(ValueFormatter::class)]
 final class StatusListTokenTest extends TestCase
 {
     /** The example Status List Token from the specification, with the 1-bit example list. */
@@ -238,7 +240,7 @@ final class StatusListTokenTest extends TestCase
         $header['crit'] = ['http://example.com/UNDEFINED'];
 
         $this->expectException(JwsException::class);
-        $this->expectExceptionMessage("critical, and none are supported: 'http://example.com/UNDEFINED'");
+        $this->expectExceptionMessage('critical, and none are supported: ["http://example.com/UNDEFINED"]');
 
         $this->sut(null, $header);
     }

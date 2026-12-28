@@ -7,6 +7,7 @@ namespace SimpleSAML\OpenID\Federation;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Exceptions\RequestObjectException;
 use SimpleSAML\OpenID\Jws\ParsedJws;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * @see \SimpleSAML\Test\OpenID\Federation\RequestObjectTest
@@ -87,7 +88,7 @@ class RequestObject extends ParsedJws
         }
 
         throw new RequestObjectException(
-            sprintf('Unexpected trust chain claim format: %s', var_export($trustChain, true)),
+            sprintf('Unexpected trust chain claim format: %s', ValueFormatter::format($trustChain)),
         );
     }
 

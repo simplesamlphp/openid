@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\OpenID\Codebooks;
 
 use SimpleSAML\OpenID\Exceptions\MetadataPolicyException;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 enum MetadataPolicyOperatorsEnum: string
 {
@@ -319,7 +320,7 @@ enum MetadataPolicyOperatorsEnum: string
                     sprintf(
                         'Unsupported operator value type (or contained value type) encountered for %s: %s',
                         $metadataPolicyOperatorsEnum->value,
-                        var_export($operatorValue, true),
+                        ValueFormatter::format($operatorValue),
                     ),
                 );
             }
@@ -368,8 +369,8 @@ enum MetadataPolicyOperatorsEnum: string
                             sprintf(
                                 'Operator %s, value %s is not superset of %s.',
                                 $metadataPolicyOperatorEnum->value,
-                                var_export($operatorValue, true),
-                                var_export($subset, true),
+                                ValueFormatter::format($operatorValue),
+                                ValueFormatter::format($subset),
                             ),
                         );
                     }
@@ -399,8 +400,8 @@ enum MetadataPolicyOperatorsEnum: string
                             sprintf(
                                 'Operator %s, value %s is not one of %s.',
                                 $metadataPolicyOperatorEnum->value,
-                                var_export($operatorValue, true),
-                                var_export($oneOf, true),
+                                ValueFormatter::format($operatorValue),
+                                ValueFormatter::format($oneOf),
                             ),
                         );
                     }
@@ -418,8 +419,8 @@ enum MetadataPolicyOperatorsEnum: string
                             sprintf(
                                 'Operator %s, value %s is not subset of %s.',
                                 $metadataPolicyOperatorEnum->value,
-                                var_export($operatorValue, true),
-                                var_export($superset, true),
+                                ValueFormatter::format($operatorValue),
+                                ValueFormatter::format($superset),
                             ),
                         );
                     }
@@ -437,8 +438,8 @@ enum MetadataPolicyOperatorsEnum: string
                             sprintf(
                                 'Operator %s, value %s is not superset of %s.',
                                 $metadataPolicyOperatorEnum->value,
-                                var_export($operatorValue, true),
-                                var_export($subset, true),
+                                ValueFormatter::format($operatorValue),
+                                ValueFormatter::format($subset),
                             ),
                         );
                     }
@@ -454,7 +455,7 @@ enum MetadataPolicyOperatorsEnum: string
                             sprintf(
                                 'Operator %s, value %s can not be combined with essential value true.',
                                 $metadataPolicyOperatorEnum->value,
-                                var_export($operatorValue, true),
+                                ValueFormatter::format($operatorValue),
                             ),
                         );
                     }
@@ -477,8 +478,8 @@ enum MetadataPolicyOperatorsEnum: string
                             sprintf(
                                 'Operator %s, value %s is not subset of %s.',
                                 $metadataPolicyOperatorEnum->value,
-                                var_export($operatorValue, true),
-                                var_export($superset, true),
+                                ValueFormatter::format($operatorValue),
+                                ValueFormatter::format($superset),
                             ),
                         );
                     }
@@ -515,8 +516,8 @@ enum MetadataPolicyOperatorsEnum: string
                             sprintf(
                                 'Operator %s, value %s is not superset of %s.',
                                 $metadataPolicyOperatorEnum->value,
-                                var_export($operatorValue, true),
-                                var_export($subset, true),
+                                ValueFormatter::format($operatorValue),
+                                ValueFormatter::format($subset),
                             ),
                         );
                     }
@@ -549,7 +550,7 @@ enum MetadataPolicyOperatorsEnum: string
                     'Unsupported parameter %s value type (or contained value type) encountered for %s: %s',
                     $parameterName,
                     $this->value,
-                    var_export($parameterValue, true),
+                    ValueFormatter::format($parameterValue),
                 ),
             );
         }

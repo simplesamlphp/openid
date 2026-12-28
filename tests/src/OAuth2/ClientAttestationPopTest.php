@@ -28,6 +28,7 @@ use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\OAuth2\ClientAttestation;
 use SimpleSAML\OpenID\OAuth2\ClientAttestationPop;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(ClientAttestationPop::class)]
 #[UsesClass(DateIntervalDecorator::class)]
@@ -38,6 +39,7 @@ use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 #[UsesClass(Helpers\Type::class)]
 #[UsesClass(ParsedJws::class)]
 #[UsesClass(SignatureAlgorithmEnum::class)]
+#[UsesClass(ValueFormatter::class)]
 final class ClientAttestationPopTest extends TestCase
 {
     /**

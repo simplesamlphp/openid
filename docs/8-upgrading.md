@@ -40,6 +40,15 @@ you override that method, mark the key and the password with `#[\SensitiveParame
 too: PHP doesn't take the attribute over from the parent, and without it a stack trace can
 show them.
 
+### Values in exception messages
+
+A refused value in the message of an exception, or in the log, is written much as JSON
+has it, on one line, in ASCII, and cut after 500 characters or 32 levels of arrays. An
+object is named by its class, and a number JSON doesn't have as `INF`, `-INF` or `NAN`.
+It used to be the output of `var_export()`, with line breaks, and grew far beyond the
+size of a deeply nested value. If you compare messages, for example in tests, strings in
+them are now in double quotes.
+
 ## 0.16.0
 
 ### Disclosures a verifier would refuse

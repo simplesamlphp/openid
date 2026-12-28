@@ -8,6 +8,7 @@ use SimpleSAML\OpenID\Codebooks\EntityTypesEnum;
 use SimpleSAML\OpenID\Codebooks\MetadataPolicyOperatorsEnum;
 use SimpleSAML\OpenID\Exceptions\MetadataPolicyException;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * @see \SimpleSAML\Test\OpenID\Federation\MetadataPolicyResolverTest
@@ -156,11 +157,10 @@ class MetadataPolicyResolver
                                 sprintf(
                                     'Different operator values encountered for operator %s: %s !== %s.',
                                     $metadataPolicyOperatorEnum->value,
-                                    var_export(
+                                    ValueFormatter::format(
                                         $currentPolicy[$nextPolicyParameter][$metadataPolicyOperatorEnum->value],
-                                        true,
                                     ),
-                                    var_export($operatorValue, true),
+                                    ValueFormatter::format($operatorValue),
                                 ),
                             );
                         }
@@ -204,11 +204,10 @@ class MetadataPolicyResolver
                                 sprintf(
                                     'Empty intersection encountered for operator %s: %s | %s.',
                                     $metadataPolicyOperatorEnum->value,
-                                    var_export(
+                                    ValueFormatter::format(
                                         $currentPolicy[$nextPolicyParameter][$metadataPolicyOperatorEnum->value],
-                                        true,
                                     ),
-                                    var_export($operatorValue, true),
+                                    ValueFormatter::format($operatorValue),
                                 ),
                             );
                         }
@@ -247,11 +246,10 @@ class MetadataPolicyResolver
                             sprintf(
                                 'Invalid change of value for operator %s: %s -> %s.',
                                 $metadataPolicyOperatorEnum->value,
-                                var_export(
+                                ValueFormatter::format(
                                     $currentPolicy[$nextPolicyParameter][$metadataPolicyOperatorEnum->value],
-                                    true,
                                 ),
-                                var_export($operatorValue, true),
+                                ValueFormatter::format($operatorValue),
                             ),
                         );
                     }

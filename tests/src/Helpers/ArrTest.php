@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\Helpers;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Exceptions\OpenIdException;
 use SimpleSAML\OpenID\Helpers\Arr;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(Arr::class)]
+#[UsesClass(ValueFormatter::class)]
 final class ArrTest extends TestCase
 {
     protected function sut(): Arr

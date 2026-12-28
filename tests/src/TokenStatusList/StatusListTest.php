@@ -13,11 +13,13 @@ use SimpleSAML\OpenID\Exceptions\InvalidValueException;
 use SimpleSAML\OpenID\Exceptions\StatusListException;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\TokenStatusList\StatusList;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(StatusList::class)]
 #[UsesClass(Helpers::class)]
 #[UsesClass(Helpers\Base64Url::class)]
 #[UsesClass(Helpers\Type::class)]
+#[UsesClass(ValueFormatter::class)]
 final class StatusListTest extends TestCase
 {
     /**

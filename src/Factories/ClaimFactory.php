@@ -8,6 +8,7 @@ use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Exceptions\JwksException;
 use SimpleSAML\OpenID\Federation\Factories\FederationClaimFactory;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\ValueAbstracts\GenericClaim;
 use SimpleSAML\OpenID\ValueAbstracts\JwksClaim;
 use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel\Factories\VcDataModelClaimFactory;
@@ -82,7 +83,7 @@ class ClaimFactory
             !is_array($jwks[ClaimsEnum::Keys->value]) ||
             (empty($jwks[ClaimsEnum::Keys->value]))
         ) {
-            throw new JwksException('Invalid JWKS encountered: ' . var_export($jwks, true));
+            throw new JwksException('Invalid JWKS encountered: ' . ValueFormatter::format($jwks));
         }
 
         $ensuredKeys = [];
@@ -90,7 +91,7 @@ class ClaimFactory
         foreach ($jwks[ClaimsEnum::Keys->value] as $index => $key) {
             if (!is_array($key)) {
                 throw new JwksException(
-                    sprintf('Invalid JWKS key format: %s.', var_export($key, true)),
+                    sprintf('Invalid JWKS key format: %s.', ValueFormatter::format($key)),
                 );
             }
 

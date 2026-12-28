@@ -37,6 +37,7 @@ use SimpleSAML\OpenID\Serializers\JwsSerializerEnum;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 use SimpleSAML\OpenID\SupportedAlgorithms;
 use SimpleSAML\OpenID\SupportedSerializers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\VerifiableCredentials\Factories\KeyAttestationFactory;
 use SimpleSAML\OpenID\VerifiableCredentials\KeyAttestation;
 
@@ -70,6 +71,7 @@ use SimpleSAML\OpenID\VerifiableCredentials\KeyAttestation;
 #[UsesClass(JwsVerifierDecorator::class)]
 #[UsesClass(SupportedAlgorithms::class)]
 #[UsesClass(SupportedSerializers::class)]
+#[UsesClass(ValueFormatter::class)]
 final class KeyAttestationFactoryTest extends TestCase
 {
     protected const HEADER = '{"typ":"key-attestation+jwt","alg":"ES256"}';

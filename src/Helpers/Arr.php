@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\OpenID\Helpers;
 
 use SimpleSAML\OpenID\Exceptions\OpenIdException;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * @see \SimpleSAML\Test\OpenID\Helpers\ArrTest
@@ -75,7 +76,7 @@ class Arr
                         'Refusing to operate on non-array value for key: %s, path: %s, array: %s.',
                         $key,
                         implode('.', $keys),
-                        var_export($array, true),
+                        ValueFormatter::format($array),
                     ),
                 );
             }
@@ -119,9 +120,9 @@ class Arr
             throw new OpenIdException(
                 sprintf(
                     'Refusing to add value to non-array value. Array: %s, path: %s, value: %s.',
-                    var_export($array, true),
+                    ValueFormatter::format($array),
                     implode('.', $keys),
-                    var_export($value, true),
+                    ValueFormatter::format($value),
                 ),
             );
         }

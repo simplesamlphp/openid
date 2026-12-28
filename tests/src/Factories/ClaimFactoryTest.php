@@ -11,6 +11,7 @@ use SimpleSAML\OpenID\Exceptions\JwksException;
 use SimpleSAML\OpenID\Factories\ClaimFactory;
 use SimpleSAML\OpenID\Federation\Factories\FederationClaimFactory;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\ValueAbstracts\GenericClaim;
 use SimpleSAML\OpenID\ValueAbstracts\JwksClaim;
 use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel\Factories\VcDataModelClaimFactory;
@@ -23,6 +24,7 @@ use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel2\Factories\VcDataModel2C
 #[UsesClass(GenericClaim::class)]
 #[UsesClass(JwksClaim::class)]
 #[UsesClass(VcDataModelClaimFactory::class)]
+#[UsesClass(ValueFormatter::class)]
 final class ClaimFactoryTest extends TestCase
 {
     protected Helpers $helpers;

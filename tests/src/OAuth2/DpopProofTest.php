@@ -26,6 +26,7 @@ use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\OAuth2\DpopProof;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(DpopProof::class)]
 #[UsesClass(DateIntervalDecorator::class)]
@@ -37,6 +38,7 @@ use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 #[UsesClass(Helpers\Url::class)]
 #[UsesClass(ParsedJws::class)]
 #[UsesClass(SignatureAlgorithmEnum::class)]
+#[UsesClass(ValueFormatter::class)]
 final class DpopProofTest extends TestCase
 {
     /**

@@ -14,12 +14,14 @@ use SimpleSAML\OpenID\Exceptions\StatusListException;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\TokenStatusList\Factories\StatusListFactory;
 use SimpleSAML\OpenID\TokenStatusList\StatusList;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(StatusListFactory::class)]
 #[UsesClass(StatusList::class)]
 #[UsesClass(Helpers::class)]
 #[UsesClass(Helpers\Base64Url::class)]
 #[UsesClass(Helpers\Type::class)]
+#[UsesClass(ValueFormatter::class)]
 final class StatusListFactoryTest extends TestCase
 {
     protected const EXAMPLE_1BIT_LST = 'eNrbuRgAAhcBXQ';

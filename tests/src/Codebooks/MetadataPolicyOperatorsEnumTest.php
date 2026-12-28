@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\Codebooks;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Codebooks\MetadataPolicyOperatorsEnum;
 use SimpleSAML\OpenID\Codebooks\PhpBasicTypesEnum;
 use SimpleSAML\OpenID\Exceptions\MetadataPolicyException;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use stdClass;
 
 #[CoversClass(MetadataPolicyOperatorsEnum::class)]
+#[UsesClass(ValueFormatter::class)]
 final class MetadataPolicyOperatorsEnumTest extends TestCase
 {
     public function testItReturnsValuesInOrder(): void

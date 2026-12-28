@@ -25,6 +25,7 @@ use SimpleSAML\OpenID\Network\DestinationGuardMiddleware;
 use SimpleSAML\OpenID\Network\DestinationPolicy;
 use SimpleSAML\OpenID\Network\ValidatedDestination;
 use SimpleSAML\OpenID\Utils\SizeLimitedStream;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(HttpClientDecoratorFactory::class)]
 #[UsesClass(HttpClientDecorator::class)]
@@ -35,6 +36,7 @@ use SimpleSAML\OpenID\Utils\SizeLimitedStream;
 #[UsesClass(AddressPinner::class)]
 #[UsesClass(ValidatedDestination::class)]
 #[UsesClass(SizeLimitedStream::class)]
+#[UsesClass(ValueFormatter::class)]
 final class HttpClientDecoratorFactoryTest extends TestCase
 {
     /**

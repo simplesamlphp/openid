@@ -12,10 +12,12 @@ use SimpleSAML\OpenID\Exceptions\InvalidValueException;
 use SimpleSAML\OpenID\Exceptions\StatusListException;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\TokenStatusList\StatusReference;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(StatusReference::class)]
 #[UsesClass(Helpers::class)]
 #[UsesClass(Helpers\Type::class)]
+#[UsesClass(ValueFormatter::class)]
 final class StatusReferenceTest extends TestCase
 {
     protected string $uri = 'https://example.com/statuslists/1';

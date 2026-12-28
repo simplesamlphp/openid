@@ -12,6 +12,7 @@ use SimpleSAML\OpenID\Codebooks\MetadataPolicyOperatorsEnum;
 use SimpleSAML\OpenID\Federation\MetadataPolicyApplicator;
 use SimpleSAML\OpenID\Federation\MetadataPolicyResolver;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\Test\OpenID\Help;
 
 /**
@@ -23,6 +24,7 @@ use SimpleSAML\Test\OpenID\Help;
 #[UsesClass(MetadataPolicyOperatorsEnum::class)]
 #[UsesClass(Helpers::class)]
 #[UsesClass(Helpers\Arr::class)]
+#[UsesClass(ValueFormatter::class)]
 final class MetadataPolicyTestVectorsTest extends TestCase
 {
     protected static array $testVectors;

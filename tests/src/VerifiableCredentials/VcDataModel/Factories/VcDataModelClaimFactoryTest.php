@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\VerifiableCredentials\VcDataModel\Factories;
 
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Codebooks\AtContextsEnum;
 use SimpleSAML\OpenID\Factories\ClaimFactory;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel\Claims\TypeClaimValue;
 use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel\Claims\VcAtContextClaimValue;
 use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel\Claims\VcClaimValue;
@@ -47,6 +49,7 @@ use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel\Factories\VcDataModelCla
 #[\PHPUnit\Framework\Attributes\UsesClass(Helpers::class)]
 #[\PHPUnit\Framework\Attributes\UsesClass(Helpers\Arr::class)]
 #[\PHPUnit\Framework\Attributes\UsesClass(Helpers\Type::class)]
+#[UsesClass(ValueFormatter::class)]
 final class VcDataModelClaimFactoryTest extends TestCase
 {
     protected Helpers $helpers;

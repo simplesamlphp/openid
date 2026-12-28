@@ -9,6 +9,7 @@ use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\JwtTypesEnum;
 use SimpleSAML\OpenID\Exceptions\SignedJwksException;
 use SimpleSAML\OpenID\Jws\ParsedJws;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * @see \SimpleSAML\Test\OpenID\Jwks\SignedJwksTest
@@ -28,7 +29,7 @@ class SignedJwks extends ParsedJws implements JsonSerializable
 
         if ((!is_array($keys)) || $keys === []) {
             throw new SignedJwksException(
-                sprintf('Unexpected JWKS keys claim format: %s.', var_export($keys, true)),
+                sprintf('Unexpected JWKS keys claim format: %s.', ValueFormatter::format($keys)),
             );
         }
 
@@ -37,7 +38,7 @@ class SignedJwks extends ParsedJws implements JsonSerializable
         foreach ($keys as $index => $key) {
             if (!is_array($key)) {
                 throw new SignedJwksException(
-                    sprintf('Unexpected JWKS key format: %s.', var_export($key, true)),
+                    sprintf('Unexpected JWKS key format: %s.', ValueFormatter::format($key)),
                 );
             }
 

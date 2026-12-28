@@ -8,6 +8,7 @@ use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\MetadataPolicyOperatorsEnum;
 use SimpleSAML\OpenID\Exceptions\MetadataPolicyException;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * @see \SimpleSAML\Test\OpenID\Federation\MetadataPolicyApplicatorTest
@@ -109,8 +110,8 @@ class MetadataPolicyApplicator
                             sprintf(
                                 'Metadata parameter %s, value %s is not one of %s.',
                                 $policyParameterName,
-                                var_export($metadataParameterValueBeforePolicy, true),
-                                var_export($operatorValue, true),
+                                ValueFormatter::format($metadataParameterValueBeforePolicy),
+                                ValueFormatter::format($operatorValue),
                             ),
                         );
                     }
@@ -165,8 +166,8 @@ class MetadataPolicyApplicator
                                 'Parameter %s, operator %s, value %s is not superset of %s.',
                                 $policyParameterName,
                                 $metadataPolicyOperatorEnum->value,
-                                var_export($metadataParameterValueBeforePolicy, true),
-                                var_export($operatorValue, true),
+                                ValueFormatter::format($metadataParameterValueBeforePolicy),
+                                ValueFormatter::format($operatorValue),
                             ),
                         );
                     }
