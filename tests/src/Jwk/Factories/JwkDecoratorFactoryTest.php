@@ -385,6 +385,25 @@ final class JwkDecoratorFactoryTest extends TestCase
                 'secret-password',
             ),
         ];
+        // A URL can have a password in it, or the key itself.
+        yield 'key file with nothing in it' => [
+            'read',
+            static fn(JwkDecoratorFactory $factory): JwkDecorator => $factory->fromPkcs1Or8KeyFile(
+                'data:text/plain;name=secret,',
+            ),
+        ];
+        yield 'key file at a URL' => [
+            'fromPkcs1Or8KeyFile',
+            static fn(JwkDecoratorFactory $factory): JwkDecorator => $factory->fromPkcs1Or8KeyFile(
+                'data:text/plain,secret-key',
+            ),
+        ];
+        yield 'PKCS#12 file at a URL' => [
+            'fromPkcs12CertificateFile',
+            static fn(JwkDecoratorFactory $factory): JwkDecorator => $factory->fromPkcs12CertificateFile(
+                'data:text/plain,secret-key',
+            ),
+        ];
         yield 'PKCS#12 file' => [
             'fromPkcs12CertificateFile',
             static fn(JwkDecoratorFactory $factory): JwkDecorator => $factory->fromPkcs12CertificateFile(

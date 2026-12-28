@@ -32,6 +32,7 @@ class JwkDecoratorFactory
      * @throws \SimpleSAML\OpenID\Exceptions\OpenIdException
      */
     public function fromPkcs1Or8KeyFile(
+        #[\SensitiveParameter]
         string $path,
         #[\SensitiveParameter]
         ?string $password = null,
@@ -63,6 +64,7 @@ class JwkDecoratorFactory
      * @throws \SimpleSAML\OpenID\Exceptions\OpenIdException
      */
     public function fromPkcs12CertificateFile(
+        #[\SensitiveParameter]
         string $path,
         #[\SensitiveParameter]
         string $password = '',
@@ -138,7 +140,7 @@ class JwkDecoratorFactory
      * @return non-empty-string
      * @throws \SimpleSAML\OpenID\Exceptions\OpenIdException
      */
-    private function read(string $path): string
+    private function read(#[\SensitiveParameter] string $path): string
     {
         // Neither can be a path, and file_get_contents() has an error of its own for them.
         $contents = $path === '' || str_contains($path, "\0") ? false : file_get_contents($path);
