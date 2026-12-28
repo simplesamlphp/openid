@@ -8,6 +8,7 @@ use SimpleSAML\OpenID\Codebooks\EntityTypesEnum;
 use SimpleSAML\OpenID\Codebooks\MetadataPolicyOperatorsEnum;
 use SimpleSAML\OpenID\Exceptions\MetadataPolicyException;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\JsonValue;
 use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
@@ -61,6 +62,28 @@ class MetadataPolicyResolver
 
 
     /**
+     * OpenID Federation 1.0 section 3.1.3 has a statement which lists a critical operator that is not understood be
+     * invalid, and the Trust Chain with it, whether a policy uses the operator or not. None is understood here: the
+     * standard operators are, but section 3.2 doesn't let them be listed.
+     *
+     * To support an operator, override this method, and for() to do what the operator says. An operator of yours which
+     * is still in a policy you give to for() of this class is refused there if it is critical.
+     *
+     * @param string[] $criticalMetadataPolicyOperators
+     * @throws \SimpleSAML\OpenID\Exceptions\MetadataPolicyException
+     */
+    public function ensureSupportedCriticalOperators(array $criticalMetadataPolicyOperators): void
+    {
+        if ($criticalMetadataPolicyOperators !== []) {
+            throw new MetadataPolicyException(
+                'Unsupported critical metadata policy operator(s) encountered: ' .
+                ValueFormatter::format(array_values(array_unique($criticalMetadataPolicyOperators))),
+            );
+        }
+    }
+
+
+    /**
      * @param array<array<string,array<string,array<string,mixed>>>> $metadataPolicies
      * @param string[] $criticalMetadataPolicyOperators
      * @return array<string,array<string,mixed>>
@@ -74,7 +97,9 @@ class MetadataPolicyResolver
     ): array {
         /** @var array<string,array<string,mixed>> $currentPolicy */
         $currentPolicy = [];
-        $supportedOperators = MetadataPolicyOperatorsEnum::values();
+
+        $this->ensureSupportedCriticalOperators($criticalMetadataPolicyOperators);
+        $supportedOperators = array_flip(MetadataPolicyOperatorsEnum::values());
 
         foreach ($metadataPolicies as $metadataPolicy) {
             if (!array_key_exists($entityTypeEnum->value, $metadataPolicy)) {
@@ -86,37 +111,28 @@ class MetadataPolicyResolver
                 continue;
             }
 
-            // Gather all next policy operators, so we can check if there are any critical ones that we do not support.
-            $allNextPolicyOperators = array_reduce(
-                $nextPolicy,
-                fn(array $carry, array $policy): array => array_merge($carry, array_keys($policy)),
-                [],
-            );
-
-            // Disregard unsupported if not critical, otherwise throw.
-            $unsupportedOperators = [];
-            foreach ($allNextPolicyOperators as $operator) {
-                if (!in_array($operator, $supportedOperators, true)) {
-                    $unsupportedOperators[] = $operator;
-                }
-            }
-
-            $unsupportedCriticalOperators = [];
-            foreach ($criticalMetadataPolicyOperators as $operator) {
-                if (in_array($operator, $unsupportedOperators, true)) {
-                    $unsupportedCriticalOperators[] = $operator;
-                }
-            }
-
-            if ($unsupportedCriticalOperators !== []) {
-                throw new MetadataPolicyException(
-                    'Unsupported critical metadata policy operator(s) encountered: ' .
-                    implode(', ', $unsupportedCriticalOperators),
-                );
-            }
-
             // Go over each metadata parameter and resolve the policy.
             foreach ($nextPolicy as $nextPolicyParameter => $nextPolicyParameterOperations) {
+                // The method above may know this operator, but nothing here does what it says.
+                $unsupportedCriticalOperators = array_intersect(
+                    array_keys(array_diff_key($nextPolicyParameterOperations, $supportedOperators)),
+                    $criticalMetadataPolicyOperators,
+                );
+
+                if ($unsupportedCriticalOperators !== []) {
+                    throw new MetadataPolicyException(
+                        'Critical metadata policy operator(s) which can not be applied encountered: ' .
+                        ValueFormatter::format(array_values($unsupportedCriticalOperators)),
+                    );
+                }
+
+                // An operator which is not understood, and not critical, MUST be ignored (section 6.1.3.2), so it takes
+                // no part in what the operators next to it can be combined with either.
+                $nextPolicyParameterOperations = array_intersect_key(
+                    $nextPolicyParameterOperations,
+                    $supportedOperators,
+                );
+
                 MetadataPolicyOperatorsEnum::validateGeneralParameterOperationRules($nextPolicyParameterOperations);
                 MetadataPolicyOperatorsEnum::validateSpecificParameterOperationRules($nextPolicyParameterOperations);
 
@@ -149,8 +165,10 @@ class MetadataPolicyResolver
                     ) {
                         // These must have the same value in different policies.
                         if (
-                            $currentPolicy[$nextPolicyParameter][$metadataPolicyOperatorEnum->value] !==
-                            $operatorValue
+                            !JsonValue::isSame(
+                                $currentPolicy[$nextPolicyParameter][$metadataPolicyOperatorEnum->value],
+                                $operatorValue,
+                            )
                         ) {
                             // The values are different, we have to throw.
                             throw new MetadataPolicyException(
@@ -175,14 +193,8 @@ class MetadataPolicyResolver
                     /** @var array<mixed> $existingValue */
                         $existingValue = $currentPolicy[$nextPolicyParameter][$metadataPolicyOperatorEnum->value];
 
-                        $uniqueValues = [];
-                        foreach (array_merge($operatorValue, $existingValue) as $item) {
-                            if (!in_array($item, $uniqueValues, true)) {
-                                $uniqueValues[] = $item;
-                            }
-                        }
-
-                        $currentPolicy[$nextPolicyParameter][$metadataPolicyOperatorEnum->value] = $uniqueValues;
+                        $currentPolicy[$nextPolicyParameter][$metadataPolicyOperatorEnum->value] =
+                        JsonValue::unique(array_merge($operatorValue, $existingValue));
                     } elseif (
                         $metadataPolicyOperatorEnum === MetadataPolicyOperatorsEnum::OneOf
                     ) {
@@ -192,12 +204,7 @@ class MetadataPolicyResolver
                         /** @var array<mixed> $existingValue */
                         $existingValue = $currentPolicy[$nextPolicyParameter][$metadataPolicyOperatorEnum->value];
 
-                        $intersection = [];
-                        foreach ($operatorValue as $item) {
-                            if (in_array($item, $existingValue, true)) {
-                                $intersection[] = $item;
-                            }
-                        }
+                        $intersection = JsonValue::intersect($operatorValue, $existingValue);
 
                         if ($intersection === []) {
                             throw new MetadataPolicyException(
@@ -224,47 +231,22 @@ class MetadataPolicyResolver
                         /** @var array<mixed> $existingValue */
                         $existingValue = $currentPolicy[$nextPolicyParameter][$metadataPolicyOperatorEnum->value];
 
-                        $intersection = [];
-                        foreach ($operatorValue as $item) {
-                            if (in_array($item, $existingValue, true)) {
-                                $intersection[] = $item;
-                            }
-                        }
-
                         // Set it as new operator value, even if its empty.
                         $currentPolicy[$nextPolicyParameter][$metadataPolicyOperatorEnum->value] =
-                        $intersection;
-                    } elseif ($currentPolicy[$nextPolicyParameter][$metadataPolicyOperatorEnum->value] === false) {
-                        // This is operator essential.
-                        // If a Superior has specified essential=true, then a Subordinate MUST NOT change that.
-                        // If a Superior has specified essential=false, then a Subordinate is allowed to change
-                        // that to essential=true.
+                        JsonValue::intersect($operatorValue, $existingValue);
+                    } else {
+                        // This is operator essential. The result of merging the values of two operators is the logical
+                        // disjunction (OR) of the operator values, so what a Superior made essential stays so.
                         $currentPolicy[$nextPolicyParameter][$metadataPolicyOperatorEnum->value] =
-                        (bool)$operatorValue;
-                    } elseif ($operatorValue !== true) {
-                        throw new MetadataPolicyException(
-                            sprintf(
-                                'Invalid change of value for operator %s: %s -> %s.',
-                                $metadataPolicyOperatorEnum->value,
-                                ValueFormatter::format(
-                                    $currentPolicy[$nextPolicyParameter][$metadataPolicyOperatorEnum->value],
-                                ),
-                                ValueFormatter::format($operatorValue),
-                            ),
-                        );
+                        $currentPolicy[$nextPolicyParameter][$metadataPolicyOperatorEnum->value] || $operatorValue;
                     }
                 }
 
-                // Check if the current policy is in valid state after merge.
+                // Check if the merged policy of the parameter is in a valid state.
                 /** @var array<string,array<string,mixed>> $currentPolicy */
-                foreach ($currentPolicy as $currentPolicyParameterOperations) {
-                    MetadataPolicyOperatorsEnum::validateGeneralParameterOperationRules(
-                        $currentPolicyParameterOperations,
-                    );
-                    MetadataPolicyOperatorsEnum::validateSpecificParameterOperationRules(
-                        $currentPolicyParameterOperations,
-                    );
-                }
+                $currentPolicyParameterOperations = $currentPolicy[$nextPolicyParameter] ?? [];
+                MetadataPolicyOperatorsEnum::validateGeneralParameterOperationRules($currentPolicyParameterOperations);
+                MetadataPolicyOperatorsEnum::validateSpecificParameterOperationRules($currentPolicyParameterOperations);
             }
         }
 

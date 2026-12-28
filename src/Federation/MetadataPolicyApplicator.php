@@ -8,6 +8,7 @@ use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\MetadataPolicyOperatorsEnum;
 use SimpleSAML\OpenID\Exceptions\MetadataPolicyException;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\JsonValue;
 use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
@@ -33,6 +34,12 @@ class MetadataPolicyApplicator
         array $metadata,
     ): array {
         foreach ($resolvedMetadataPolicy as $policyParameterName => $policyOperations) {
+            // The value which is checked is the one which is returned, also if no operator changes it.
+            $value = $metadata[$policyParameterName] ?? null;
+            if ($policyParameterName === ClaimsEnum::Scope->value && is_string($value)) {
+                $metadata[$policyParameterName] = trim((string)preg_replace('/ {2,}/', ' ', $value), ' ');
+            }
+
             foreach (MetadataPolicyOperatorsEnum::cases() as $metadataPolicyOperatorEnum) {
                 if (!array_key_exists($metadataPolicyOperatorEnum->value, $policyOperations)) {
                     continue;
@@ -66,7 +73,15 @@ class MetadataPolicyApplicator
                     // already present in the metadata parameter MUST NOT be added another time. If the metadata
                     // parameter is absent, it MUST be initialized with the value of this operator.
                     if (!isset($metadata[$policyParameterName])) {
-                        $metadata[$policyParameterName] = $operatorValue;
+                        // But one which the operator 'value' has just removed stays so.
+                        if (array_key_exists(MetadataPolicyOperatorsEnum::Value->value, $policyOperations)) {
+                            continue;
+                        }
+
+                        $metadata[$policyParameterName] = $this->resolveParameterValueAfterPolicy(
+                            $operatorValue,
+                            $policyParameterName,
+                        );
                         continue;
                     }
 
@@ -77,21 +92,15 @@ class MetadataPolicyApplicator
 
                     /** @var array<mixed> $metadataParameterValueBeforePolicy */
                     /** @var array<mixed> $operatorValue */
-                    $uniqueValues = [];
-                    foreach (array_merge($metadataParameterValueBeforePolicy, $operatorValue) as $item) {
-                        if (!in_array($item, $uniqueValues, true)) {
-                            $uniqueValues[] = $item;
-                        }
-                    }
-
-                    $metadataParameterValue = $uniqueValues;
-
                     $metadata[$policyParameterName] = $this->resolveParameterValueAfterPolicy(
-                        $metadataParameterValue,
+                        JsonValue::unique(array_merge($metadataParameterValueBeforePolicy, $operatorValue)),
                         $policyParameterName,
                     );
                 } elseif ($metadataPolicyOperatorEnum === MetadataPolicyOperatorsEnum::Default) {
-                    $metadata[$policyParameterName] ??= $operatorValue;
+                    $metadata[$policyParameterName] ??= $this->resolveParameterValueAfterPolicy(
+                        $operatorValue,
+                        $policyParameterName,
+                    );
                 } elseif ($metadataPolicyOperatorEnum === MetadataPolicyOperatorsEnum::OneOf) {
                     // If the metadata parameter is present, its value MUST be one of those listed in the operator
                     // value.
@@ -105,7 +114,7 @@ class MetadataPolicyApplicator
                     );
 
                     /** @var array<mixed> $operatorValue Set bc of phpstan */
-                    if (!in_array($metadataParameterValueBeforePolicy, $operatorValue, true)) {
+                    if (!JsonValue::isIn($metadataParameterValueBeforePolicy, $operatorValue)) {
                         throw new MetadataPolicyException(
                             sprintf(
                                 'Metadata parameter %s, value %s is not one of %s.',
@@ -131,15 +140,8 @@ class MetadataPolicyApplicator
 
                     /** @var array<mixed> $metadataParameterValueBeforePolicy */
                     /** @var array<mixed> $operatorValue */
-                    $intersection = [];
-                    foreach ($metadataParameterValueBeforePolicy as $item) {
-                        if (in_array($item, $operatorValue, true)) {
-                            $intersection[] = $item;
-                        }
-                    }
-
                     $metadata[$policyParameterName] = $this->resolveParameterValueAfterPolicy(
-                        $intersection,
+                        JsonValue::intersect($metadataParameterValueBeforePolicy, $operatorValue),
                         $policyParameterName,
                     );
                 } elseif ($metadataPolicyOperatorEnum === MetadataPolicyOperatorsEnum::SupersetOf) {
@@ -206,24 +208,38 @@ class MetadataPolicyApplicator
 
         // Special case for the 'scope' parameter, which needs to be converted to array before policy application.
         if (($parameter === ClaimsEnum::Scope->value) && is_string($value)) {
-            return explode(' ', $value);
+            return array_values(array_filter(explode(' ', $value), static fn(string $scope): bool => $scope !== ''));
         }
 
         return $value;
     }
 
 
+    /**
+     * @throws \SimpleSAML\OpenID\Exceptions\MetadataPolicyException
+     */
     protected function resolveParameterValueAfterPolicy(mixed $value, string $parameter): mixed
     {
-        // Special case for the 'scope' parameter, which needs to be converted to string after policy application.
-        if (($parameter === ClaimsEnum::Scope->value) && is_array($value)) {
-            $value = array_filter(
-                $value,
-                is_string(...),
-            );
-            return implode(' ', $value);
+        if ($parameter !== ClaimsEnum::Scope->value) {
+            return $value;
         }
 
-        return $value;
+        // Special case for the 'scope' parameter, which needs to be converted to string after policy application.
+        // An empty list becomes an empty string. Without the parameter there would be no limit to the scope any more.
+        $scopes = is_string($value) ? explode(' ', $value) : $value;
+        $scopeTokens = [];
+
+        foreach (is_array($scopes) && array_is_list($scopes) ? $scopes : [$scopes] as $scope) {
+            // RFC 6749 section 3.3: scope-token = 1*( %x21 / %x23-5B / %x5D-7E )
+            if (!is_string($scope) || preg_match('/^[\x21\x23-\x5B\x5D-\x7E]+$/D', $scope) !== 1) {
+                throw new MetadataPolicyException(
+                    sprintf('Metadata parameter scope can not have the value %s.', ValueFormatter::format($scope)),
+                );
+            }
+
+            $scopeTokens[] = $scope;
+        }
+
+        return implode(' ', $scopeTokens);
     }
 }

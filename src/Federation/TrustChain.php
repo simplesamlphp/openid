@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SimpleSAML\OpenID\Federation;
 
 use JsonSerializable;
-use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\EntityTypesEnum;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\EntityStatementException;
@@ -193,11 +192,12 @@ class TrustChain implements JsonSerializable
         $this->validateIsNotEmpty();
         $this->validateSubordinateStatement($entityStatement);
         $this->validateConstraints($entityStatement);
+        // These refuse a statement too, so they come before it is in the chain.
+        $this->gatherCriticalMetadataPolicyOperators($entityStatement);
+        $this->gatherMetadataPolicies($entityStatement);
 
         $this->entities[] = $entityStatement;
         $this->updateExpirationTime($entityStatement);
-        $this->gatherCriticalMetadataPolicyOperators($entityStatement);
-        $this->gatherMetadataPolicies($entityStatement);
     }
 
 
@@ -485,12 +485,12 @@ class TrustChain implements JsonSerializable
 
     /**
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     * @throws \SimpleSAML\OpenID\Exceptions\MetadataPolicyException
      */
     protected function gatherCriticalMetadataPolicyOperators(EntityStatement $entityStatement): void
     {
-        $operators = (array)($entityStatement->getPayloadClaim(ClaimsEnum::MetadataPolicyCrit->value) ?? []);
-        // Make sure we have strings only
-        $operators = $this->helpers->type()->ensureArrayWithValuesAsStrings($operators);
+        $operators = $entityStatement->getCriticalMetadataPolicyOperators() ?? [];
+        $this->metadataPolicyResolver->ensureSupportedCriticalOperators($operators);
 
         $this->criticalMetadataPolicyOperators = array_merge($this->criticalMetadataPolicyOperators, $operators);
     }

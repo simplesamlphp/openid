@@ -7,10 +7,12 @@ namespace SimpleSAML\Test\OpenID\Federation;
 use Jose\Component\Signature\JWS;
 use Jose\Component\Signature\Signature;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Algorithms\SignatureAlgorithmEnum;
+use SimpleSAML\OpenID\Codebooks\MetadataPolicyOperatorsEnum;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\JwsException;
 use SimpleSAML\OpenID\Factories\ClaimFactory;
@@ -23,11 +25,21 @@ use SimpleSAML\OpenID\Jws\JwsDecorator;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
+use SimpleSAML\OpenID\ValueAbstracts\JwksClaim;
 
 #[CoversClass(EntityStatement::class)]
 #[UsesClass(ConstraintsClaimValue::class)]
 #[UsesClass(ParsedJws::class)]
 #[UsesClass(SignatureAlgorithmEnum::class)]
+#[UsesClass(ClaimFactory::class)]
+#[UsesClass(Helpers::class)]
+#[UsesClass(Helpers\Arr::class)]
+#[UsesClass(Helpers\Json::class)]
+#[UsesClass(Helpers\Type::class)]
+#[UsesClass(ValueFormatter::class)]
+#[UsesClass(JwksClaim::class)]
+#[UsesClass(MetadataPolicyOperatorsEnum::class)]
 final class EntityStatementTest extends TestCase
 {
     protected MockObject $signatureMock;
@@ -630,6 +642,95 @@ final class EntityStatementTest extends TestCase
         $this->expectExceptionMessage('configuration');
 
         $this->sut()->getMetadataPolicy();
+    }
+
+
+    /**
+     * @param array<string,mixed> $claims
+     * @param ?string[] $expected
+     */
+    #[DataProvider('criticalMetadataPolicyOperatorsProvider')]
+    public function testCanGetCriticalMetadataPolicyOperators(array $claims, ?array $expected): void
+    {
+        $this->assertSame($expected, $this->subordinateStatement($claims)->getCriticalMetadataPolicyOperators());
+    }
+
+
+    /**
+     * @return \Iterator<string, array{array<string,mixed>, ?string[]}>
+     */
+    public static function criticalMetadataPolicyOperatorsProvider(): \Iterator
+    {
+        yield 'none' => [[], null];
+        yield 'one' => [['metadata_policy_crit' => ['regexp']], ['regexp']];
+        yield 'two' => [['metadata_policy_crit' => ['regexp', 'max']], ['regexp', 'max']];
+    }
+
+
+    /**
+     * @param array<string,mixed> $claims
+     */
+    #[DataProvider('refusedCriticalMetadataPolicyOperatorsProvider')]
+    public function testRefusesCriticalMetadataPolicyOperators(array $claims, string $message): void
+    {
+        $this->expectException(JwsException::class);
+        $this->expectExceptionMessage($message);
+
+        $this->subordinateStatement($claims);
+    }
+
+
+    /**
+     * @return \Iterator<string, array{array<string,mixed>, string}>
+     */
+    public static function refusedCriticalMetadataPolicyOperatorsProvider(): \Iterator
+    {
+        yield 'null' => [['metadata_policy_crit' => null], 'Context: metadata_policy_crit'];
+        yield 'an empty array' => [['metadata_policy_crit' => []], 'Empty list'];
+        yield 'a string' => [['metadata_policy_crit' => 'regexp'], 'Context: metadata_policy_crit'];
+        yield 'an object' => [['metadata_policy_crit' => ['a' => 'regexp']], 'is not an array'];
+        yield 'an object with an index for a name' => [
+            ['metadata_policy_crit' => (object)['regexp']],
+            'is not an array',
+        ];
+        yield 'a standard operator' => [['metadata_policy_crit' => ['regexp', 'add']], 'OpenID Federation: ["add"]'];
+        yield 'an integer in it' => [['metadata_policy_crit' => ['regexp', 1]], 'Context: metadata_policy_crit'];
+        yield 'in an Entity Configuration' => [
+            ['metadata_policy_crit' => ['value'], 'sub' => 'https://superior.example.org'],
+            'Metadata Policy Crit claim encountered in configuration statement',
+        ];
+    }
+
+
+    /**
+     * A Subordinate Statement read with the real helpers.
+     *
+     * @param array<string,mixed> $claims
+     */
+    protected function subordinateStatement(array $claims): EntityStatement
+    {
+        $this->signatureMock->method('getProtectedHeader')->willReturn($this->sampleHeader);
+
+        $jws = $this->createStub(JWS::class);
+        $jws->method('getSignature')->willReturn($this->signatureMock);
+        $jws->method('getPayload')->willReturn(json_encode(
+            [
+                'iss' => 'https://superior.example.org',
+                'sub' => 'https://leaf.example.org',
+                'iat' => time(),
+                'exp' => time() + 3600,
+                'jwks' => ['keys' => [['kty' => 'RSA', 'kid' => 'key', 'n' => 'n', 'e' => 'AQAB']]],
+                ...$claims,
+            ],
+            JSON_THROW_ON_ERROR,
+        ));
+
+        $jwsDecorator = $this->createStub(JwsDecorator::class);
+        $jwsDecorator->method('jws')->willReturn($jws);
+
+        $helpers = new Helpers();
+
+        return $this->sut(jwsDecorator: $jwsDecorator, helpers: $helpers, claimFactory: new ClaimFactory($helpers));
     }
 
 

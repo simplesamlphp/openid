@@ -8,12 +8,14 @@ use JsonException;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\EntityTypesEnum;
 use SimpleSAML\OpenID\Codebooks\JwtTypesEnum;
+use SimpleSAML\OpenID\Codebooks\MetadataPolicyOperatorsEnum;
 use SimpleSAML\OpenID\Exceptions\EntityStatementException;
 use SimpleSAML\OpenID\Federation\Claims\ConstraintsClaimValue;
 use SimpleSAML\OpenID\Federation\Claims\TrustMarkIssuersClaimBag;
 use SimpleSAML\OpenID\Federation\Claims\TrustMarkOwnersClaimBag;
 use SimpleSAML\OpenID\Federation\Claims\TrustMarksClaimBag;
 use SimpleSAML\OpenID\Jws\ParsedJws;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\ValueAbstracts\JwksClaim;
 use stdClass;
 
@@ -222,6 +224,55 @@ class EntityStatement extends ParsedJws
         }
 
         return $metadataPolicy;
+    }
+
+
+    /**
+     * The metadata policy operators which have to be understood for this statement to be valid. Whether they are is
+     * MetadataPolicyResolver::ensureSupportedCriticalOperators()'s to tell.
+     *
+     * @return ?non-empty-list<non-empty-string>
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     * @throws \SimpleSAML\OpenID\Exceptions\EntityStatementException
+     * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
+     */
+    public function getCriticalMetadataPolicyOperators(): ?array
+    {
+        // metadata_policy_crit
+        // OPTIONAL. Array of strings specifying critical metadata policy operators other than the standard ones.
+        $claimKey = ClaimsEnum::MetadataPolicyCrit->value;
+
+        if (!$this->hasPayloadClaim($claimKey)) {
+            return null;
+        }
+
+        // Only Subordinate Statements MAY include this claim.
+        if ($this->isConfiguration()) {
+            throw new EntityStatementException('Metadata Policy Crit claim encountered in configuration statement.');
+        }
+
+        if ($this->isPayloadClaimObject($claimKey)) {
+            throw new EntityStatementException('Metadata Policy Crit claim is not an array.');
+        }
+
+        // When included its value MUST NOT be the empty array [].
+        $operators = $this->helpers->type()->enforceNonEmptyListOfNonEmptyStrings(
+            $this->getPayloadClaim($claimKey),
+            $claimKey,
+        );
+
+        // Section 3.2: each element "MUST be a string representing a Metadata Policy operator that is not defined by
+        // this specification".
+        $standardOperators = array_intersect($operators, MetadataPolicyOperatorsEnum::values());
+
+        if ($standardOperators !== []) {
+            throw new EntityStatementException(sprintf(
+                'Metadata Policy Crit claim has operators which are defined by OpenID Federation: %s.',
+                ValueFormatter::format(array_values($standardOperators)),
+            ));
+        }
+
+        return $operators;
     }
 
 
@@ -542,6 +593,7 @@ class EntityStatement extends ParsedJws
             $this->getTrustAnchorHints(...),
             $this->getMetadata(...),
             $this->getMetadataPolicy(...),
+            $this->getCriticalMetadataPolicyOperators(...),
             $this->getConstraints(...),
             $this->getTrustMarks(...),
             $this->getTrustMarkOwners(...),

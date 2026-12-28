@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\Federation;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Codebooks\MetadataPolicyOperatorsEnum;
 use SimpleSAML\OpenID\Exceptions\MetadataPolicyException;
 use SimpleSAML\OpenID\Federation\MetadataPolicyApplicator;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\JsonValue;
 use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(MetadataPolicyApplicator::class)]
@@ -18,6 +20,7 @@ use SimpleSAML\OpenID\Utils\ValueFormatter;
 #[UsesClass(Helpers::class)]
 #[UsesClass(Helpers\Arr::class)]
 #[UsesClass(ValueFormatter::class)]
+#[UsesClass(JsonValue::class)]
 final class MetadataPolicyApplicatorTest extends TestCase
 {
     protected Helpers $helpers;
@@ -169,6 +172,32 @@ final class MetadataPolicyApplicatorTest extends TestCase
     }
 
 
+    /**
+     * The entity writes the list, and a superior only the policy. So the time this takes must not grow with the square
+     * of the length: it took minutes for as many values as fit in an Entity Configuration.
+     */
+    public function testAppliesAPolicyToALongListInLinearTime(): void
+    {
+        $contacts = array_map(static fn(int $number): string => 'contact ' . $number, range(1, 20000));
+        $operations = ['add' => ['another'], 'subset_of' => [...$contacts, 'another'], 'superset_of' => $contacts];
+
+        $startedAt = hrtime(true);
+        $metadata = $this->sut()->for(['contacts' => $operations], ['contacts' => $contacts]);
+        $seconds = (hrtime(true) - $startedAt) / 1e9;
+
+        $this->assertSame(['contacts' => [...$contacts, 'another']], $metadata);
+        $this->assertLessThan(5, $seconds);
+    }
+
+
+    public function testAddDoesNotBringBackWhatValueRemoves(): void
+    {
+        foreach (['scope' => 'openid profile', 'contacts' => ['a@example.org']] as $name => $value) {
+            $this->assertSame([], $this->sut()->for([$name => ['value' => null, 'add' => []]], [$name => $value]));
+        }
+    }
+
+
     public function testCanAddNonExistingMetadataValue(): void
     {
         $metadataPolicy = [
@@ -182,6 +211,103 @@ final class MetadataPolicyApplicatorTest extends TestCase
         $this->assertSame(
             ['scope' => 'openid'],
             $this->sut()->for($metadataPolicy, $metadata),
+        );
+    }
+
+
+    /**
+     * OpenID Federation 1.0 section 6.1.3.1.8: the operators process "scope" as an array of strings, and the resulting
+     * metadata parameter is a space-separated string.
+     *
+     * @param array<string,mixed> $operations
+     * @param array<string,mixed> $metadata
+     */
+    #[DataProvider('scopeProvider')]
+    public function testScopeStaysAString(array $operations, array $metadata, string $expected): void
+    {
+        $this->assertSame(['scope' => $expected], $this->sut()->for(['scope' => $operations], $metadata));
+    }
+
+
+    /**
+     * @return \Iterator<string, array{array<string,mixed>, array<string,mixed>, string}>
+     */
+    public static function scopeProvider(): \Iterator
+    {
+        yield 'value' => [['value' => ['openid', 'email']], [], 'openid email'];
+        yield 'add, no scope' => [['add' => ['openid', 'email']], [], 'openid email'];
+        yield 'add, an empty scope' => [['add' => ['openid', 'email']], ['scope' => ''], 'openid email'];
+        yield 'add, spaces' => [['add' => ['email']], ['scope' => ' openid  profile '], 'openid profile email'];
+        yield 'default, no scope' => [['default' => ['openid', 'email']], [], 'openid email'];
+        yield 'default, a string' => [['default' => 'openid email'], [], 'openid email'];
+        yield 'default, a scope' => [['default' => ['openid', 'email']], ['scope' => 'profile'], 'profile'];
+        yield 'default and subset_of' => [
+            ['default' => ['openid', 'email'], 'subset_of' => ['openid', 'profile']],
+            [],
+            'openid',
+        ];
+        yield 'add, subset_of and essential' => [
+            ['add' => ['openid'], 'subset_of' => ['openid', 'profile'], 'essential' => true],
+            [],
+            'openid',
+        ];
+    }
+
+
+    /**
+     * @param array<string,mixed> $operations
+     */
+    #[DataProvider('unusableScopeProvider')]
+    public function testRefusesAScopeWhichCanNotBeAString(array $operations): void
+    {
+        $this->expectException(MetadataPolicyException::class);
+        $this->expectExceptionMessage('Metadata parameter scope can not have the value');
+
+        $this->sut()->for(['scope' => $operations], []);
+    }
+
+
+    /**
+     * @return \Iterator<string, array{array<string,mixed>}>
+     */
+    public static function unusableScopeProvider(): \Iterator
+    {
+        yield 'an empty one' => [['add' => ['openid', '', 'email']]];
+        yield 'a number' => [['default' => ['openid', 123]]];
+        yield 'one with a tab' => [['add' => ['openid', "email\tprofile"]]];
+        yield 'an object' => [['default' => ['first' => 'openid']]];
+        yield 'a number, not in an array' => [['default' => 42]];
+        yield 'a string with an empty one' => [['value' => 'openid  email']];
+        yield 'two in one' => [['value' => ['openid email']]];
+    }
+
+
+    public function testAScopeIsReturnedAsItIsChecked(): void
+    {
+        $this->assertSame(
+            ['scope' => 'openid email'],
+            $this->sut()->for(
+                ['scope' => ['one_of' => [['openid', 'email']]]],
+                ['scope' => ' openid   email '],
+            ),
+        );
+    }
+
+
+    public function testAScopeOfWhichNothingIsLeftStaysEmpty(): void
+    {
+        $this->assertSame(
+            ['scope' => ''],
+            $this->sut()->for(['scope' => ['subset_of' => ['openid']]], ['scope' => 'offline_access']),
+        );
+    }
+
+
+    public function testANumberIsOneOfTheListedHoweverItIsWritten(): void
+    {
+        $this->assertSame(
+            ['default_max_age' => 3600],
+            $this->sut()->for(['default_max_age' => ['one_of' => [60.0, 3600.0]]], ['default_max_age' => 3600]),
         );
     }
 

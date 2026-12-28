@@ -10,11 +10,13 @@ use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Codebooks\MetadataPolicyOperatorsEnum;
 use SimpleSAML\OpenID\Codebooks\PhpBasicTypesEnum;
 use SimpleSAML\OpenID\Exceptions\MetadataPolicyException;
+use SimpleSAML\OpenID\Utils\JsonValue;
 use SimpleSAML\OpenID\Utils\ValueFormatter;
 use stdClass;
 
 #[CoversClass(MetadataPolicyOperatorsEnum::class)]
 #[UsesClass(ValueFormatter::class)]
+#[UsesClass(JsonValue::class)]
 final class MetadataPolicyOperatorsEnumTest extends TestCase
 {
     public function testItReturnsValuesInOrder(): void
@@ -326,6 +328,13 @@ final class MetadataPolicyOperatorsEnumTest extends TestCase
                 ['a', 'b'],
             ),
         );
+
+        // A JSON object is no set of values.
+        $this->assertFalse(MetadataPolicyOperatorsEnum::Value->isValueSubsetOf(['name' => 'a'], ['a', 'b']));
+        $this->assertFalse(MetadataPolicyOperatorsEnum::Value->isValueSubsetOf(['name' => 'a'], [['name' => 'a']]));
+        $this->assertFalse(
+            MetadataPolicyOperatorsEnum::Value->isValueSubsetOf((object)['name' => 'a'], [(object)['name' => 'a']]),
+        );
     }
 
 
@@ -350,6 +359,13 @@ final class MetadataPolicyOperatorsEnumTest extends TestCase
                 'a',
                 ['a'],
             ),
+        );
+
+        // A JSON object is no set of values.
+        $this->assertFalse(MetadataPolicyOperatorsEnum::Value->isValueSupersetOf(['name' => 'a'], ['a']));
+        $this->assertFalse(MetadataPolicyOperatorsEnum::Value->isValueSupersetOf(['name' => 'a'], [['name' => 'a']]));
+        $this->assertFalse(
+            MetadataPolicyOperatorsEnum::Value->isValueSupersetOf((object)['name' => 'a'], [(object)['name' => 'a']]),
         );
     }
 
@@ -384,6 +400,11 @@ final class MetadataPolicyOperatorsEnumTest extends TestCase
         $this->assertFalse(MetadataPolicyOperatorsEnum::OneOf->isOperatorValueTypeSupported('a'));
         $this->assertFalse(MetadataPolicyOperatorsEnum::SubsetOf->isOperatorValueTypeSupported('a'));
         $this->assertFalse(MetadataPolicyOperatorsEnum::SupersetOf->isOperatorValueTypeSupported('a'));
+
+        $this->assertFalse(MetadataPolicyOperatorsEnum::Add->isOperatorValueTypeSupported(['a' => 'b']));
+        $this->assertFalse(MetadataPolicyOperatorsEnum::OneOf->isOperatorValueTypeSupported(['a' => 'b']));
+        $this->assertFalse(MetadataPolicyOperatorsEnum::SubsetOf->isOperatorValueTypeSupported(['a' => 'b']));
+        $this->assertFalse(MetadataPolicyOperatorsEnum::SupersetOf->isOperatorValueTypeSupported(['a' => 'b']));
 
         $this->assertFalse(MetadataPolicyOperatorsEnum::Default->isOperatorValueTypeSupported(null));
 
@@ -460,6 +481,10 @@ final class MetadataPolicyOperatorsEnumTest extends TestCase
         $this->assertFalse(MetadataPolicyOperatorsEnum::Add->isParameterValueTypeSupported('a'));
         $this->assertFalse(MetadataPolicyOperatorsEnum::SubsetOf->isParameterValueTypeSupported('a'));
         $this->assertFalse(MetadataPolicyOperatorsEnum::SupersetOf->isParameterValueTypeSupported('a'));
+
+        $this->assertFalse(MetadataPolicyOperatorsEnum::Add->isParameterValueTypeSupported(['name' => 'a']));
+        $this->assertFalse(MetadataPolicyOperatorsEnum::SubsetOf->isParameterValueTypeSupported(['name' => 'a']));
+        $this->assertFalse(MetadataPolicyOperatorsEnum::SupersetOf->isParameterValueTypeSupported(['name' => 'a']));
 
         $this->assertFalse(MetadataPolicyOperatorsEnum::OneOf->isParameterValueTypeSupported(null));
 

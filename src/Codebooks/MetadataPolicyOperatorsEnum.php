@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\OpenID\Codebooks;
 
 use SimpleSAML\OpenID\Exceptions\MetadataPolicyException;
+use SimpleSAML\OpenID\Utils\JsonValue;
 use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 enum MetadataPolicyOperatorsEnum: string
@@ -142,15 +143,10 @@ enum MetadataPolicyOperatorsEnum: string
      */
     public function isValueSubsetOf(mixed $value, array $superset): bool
     {
-        $value = is_array($value) ? $value : [$value];
+        $values = is_array($value) ? $value : [$value];
 
-        foreach ($value as $item) {
-            if (!in_array($item, $superset, true)) {
-                return false;
-            }
-        }
-
-        return true;
+        // A JSON object, which is an array with names or an object here, is no set of values.
+        return !is_object($value) && array_is_list($values) && JsonValue::containsAll($superset, $values);
     }
 
 
@@ -159,16 +155,10 @@ enum MetadataPolicyOperatorsEnum: string
      */
     public function isValueSupersetOf(mixed $value, array $subset): bool
     {
-        $value = is_array($value) ? $value : [$value];
+        $values = is_array($value) ? $value : [$value];
 
         // Like subset, but from a different perspective.
-        foreach ($subset as $item) {
-            if (!in_array($item, $value, true)) {
-                return false;
-            }
-        }
-
-        return true;
+        return !is_object($value) && array_is_list($values) && JsonValue::containsAll($values, $subset);
     }
 
 
@@ -185,6 +175,11 @@ enum MetadataPolicyOperatorsEnum: string
 
         // Check contained values for declared types.
         if (in_array($this, [self::Add, self::OneOf, self::SubsetOf, self::SupersetOf], true)) {
+            // A JSON object is an array with names here.
+            if (!array_is_list((array)$operatorValue)) {
+                return false;
+            }
+
             foreach ((array)$operatorValue as $containedValue) {
                 $containedValueType = gettype($containedValue);
                 if (! in_array($containedValueType, $this->getSupportedOperatorContainedValueTypes(), true)) {
@@ -210,6 +205,11 @@ enum MetadataPolicyOperatorsEnum: string
 
         // Check contained values for declared types.
         if (in_array($this, [self::Add, self::SubsetOf, self::SupersetOf], true)) {
+            // A JSON object is an array with names here.
+            if (!array_is_list((array)$parameterValue)) {
+                return false;
+            }
+
             foreach ((array)$parameterValue as $containedValue) {
                 $containedValueType = gettype($containedValue);
                 if (! in_array($containedValueType, $this->getSupportedParameterContainedValueTypes(), true)) {
@@ -395,7 +395,7 @@ enum MetadataPolicyOperatorsEnum: string
                 ) {
                     /** @var array<mixed> $oneOf We ensured this is an array. */
                     $oneOf = $parameterOperations[MetadataPolicyOperatorsEnum::OneOf->value];
-                    if (!in_array($operatorValue, $oneOf)) {
+                    if (!JsonValue::isIn($operatorValue, $oneOf)) {
                         throw new MetadataPolicyException(
                             sprintf(
                                 'Operator %s, value %s is not one of %s.',

@@ -16,6 +16,7 @@ use SimpleSAML\OpenID\Serializers\JwsSerializerEnum;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\X509\CertificateChain;
+use stdClass;
 use Throwable;
 
 /**
@@ -362,6 +363,28 @@ class ParsedJws
         } catch (JsonException $jsonException) {
             throw new JwsException('Unable to decode JWS payload.', $jsonException->getCode(), $jsonException);
         }
+    }
+
+
+    /**
+     * Whether the claim is a JSON object. The payload as an array does not tell: an empty object is the same there as
+     * an empty list, and one with the members "0", "1" and so on is the same as a list with elements.
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     */
+    protected function isPayloadClaimObject(string $key): bool
+    {
+        if (!is_array($this->getPayloadClaim($key))) {
+            return false;
+        }
+
+        try {
+            $payload = $this->helpers->json()->decodeToObjects((string)$this->jwsDecorator->jws()->getPayload());
+        } catch (JsonException $jsonException) {
+            throw new JwsException('Unable to decode JWS payload.', $jsonException->getCode(), $jsonException);
+        }
+
+        return $payload instanceof stdClass && ($payload->{$key} ?? null) instanceof stdClass;
     }
 
 

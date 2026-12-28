@@ -92,6 +92,39 @@ If you extend `ParsedJws`:
 - `enforceNoCriticalHeaderParameters()` and `enforceNoUnencodedPayloadOption()` are called
   for you. They take the index of a signature.
 
+### Metadata policies
+
+Metadata policies are resolved and applied as OpenID Federation 1.0 has it, where they
+were not:
+
+- An `essential` of `true` in the policy of a superior stays, whatever its subordinates
+  have (section 6.1.3.1.7). A subordinate with `false` made the trust chain fail.
+- An operator the library doesn't know, and which no statement marks as critical, is
+  ignored (section 6.1.3.2). Next to another operator it made the trust chain fail.
+- A critical operator the library doesn't know (`metadata_policy_crit`) makes the trust
+  chain fail when it is built, whether a policy uses the operator or not (section 3.1.3).
+  It used to fail when metadata was resolved, and only for an entity type whose policy
+  uses the operator. `TrustChainResolver` leaves such a chain out and uses another one.
+- `metadata_policy_crit` is refused in an entity configuration, if it is not a list of
+  strings with at least one of them, and if it lists an operator which OpenID Federation
+  defines (section 3.2).
+- A `scope` which comes from the operator `add` or `default` is a string of scopes
+  separated by spaces, not an array. A policy with a scope which is empty, has a space in
+  it or is no string ends in a `MetadataPolicyException`; the last was left out silently.
+- The value of the operators `add`, `one_of`, `subset_of` and `superset_of` has to be a list,
+  and so has the metadata parameter `add`, `subset_of` and `superset_of` are applied to. A
+  JSON object was taken for the list of its values.
+- A parameter which a superior removes with a `value` of `null` stays removed, also if a
+  subordinate has `add` with an empty list for it.
+- Values are compared as JSON has them: `"1"` is not `1`, which `one_of` took for the same,
+  while `1` and `1.0` are, and so are two objects with their members in another order.
+
+`MetadataPolicyResolver::for()` throws for each critical operator it is given. If you
+extend the class to support an operator of your own, override
+`ensureSupportedCriticalOperators()` too: a trust chain asks it before `for()`. An operator
+of yours which is critical has to be out of a policy you pass on to the `for()` of the
+library, which throws for one it can't apply.
+
 ## 0.16.0
 
 ### Disclosures a verifier would refuse

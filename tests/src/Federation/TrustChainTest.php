@@ -9,9 +9,11 @@ use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Codebooks\EntityTypesEnum;
+use SimpleSAML\OpenID\Codebooks\MetadataPolicyOperatorsEnum;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\EntityStatementException;
 use SimpleSAML\OpenID\Exceptions\JwsException;
+use SimpleSAML\OpenID\Exceptions\MetadataPolicyException;
 use SimpleSAML\OpenID\Exceptions\TrustChainException;
 use SimpleSAML\OpenID\Federation\Claims\ConstraintsClaimValue;
 use SimpleSAML\OpenID\Federation\Claims\NamingConstraintsClaimValue;
@@ -20,11 +22,15 @@ use SimpleSAML\OpenID\Federation\MetadataPolicyApplicator;
 use SimpleSAML\OpenID\Federation\MetadataPolicyResolver;
 use SimpleSAML\OpenID\Federation\TrustChain;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\ValueAbstracts\JwksClaim;
 
 #[CoversClass(TrustChain::class)]
 #[UsesClass(ConstraintsClaimValue::class)]
 #[UsesClass(NamingConstraintsClaimValue::class)]
+#[UsesClass(MetadataPolicyOperatorsEnum::class)]
+#[UsesClass(MetadataPolicyResolver::class)]
+#[UsesClass(ValueFormatter::class)]
 final class TrustChainTest extends TestCase
 {
     /**
@@ -497,6 +503,47 @@ final class TrustChainTest extends TestCase
         $this->assertIsArray($sut->getResolvedMetadata(EntityTypesEnum::OpenIdRelyingParty));
         // Validate that we only resolve metadata once.
         $this->assertIsArray($sut->getResolvedMetadata(EntityTypesEnum::OpenIdRelyingParty));
+    }
+
+
+    /**
+     * OpenID Federation 1.0 section 3.1.3: a critical operator which is not understood makes the statement, and with it
+     * the Trust Chain, invalid. It is not left in the chain for a caller which goes on after the exception.
+     */
+    public function testRefusesAStatementWithACriticalOperatorItDoesNotKnow(): void
+    {
+        $this->subordinateMock->method('getCriticalMetadataPolicyOperators')->willReturn(['regexp']);
+
+        $sut = $this->sut(metadataPolicyResolver: new MetadataPolicyResolver(new Helpers()));
+        $sut->addLeaf($this->leafMock);
+
+        try {
+            $sut->addSubordinate($this->subordinateMock);
+            $this->fail('A critical operator which is not known was taken.');
+        } catch (MetadataPolicyException $metadataPolicyException) {
+            $this->assertStringContainsString('["regexp"]', $metadataPolicyException->getMessage());
+        }
+
+        $this->assertSame([$this->leafMock], $sut->getEntities());
+    }
+
+
+    public function testPassesOnTheCriticalOperatorsAResolverKnows(): void
+    {
+        $this->leafMock->method('getMetadata')->willReturn(['openid_relying_party' => []]);
+        $this->subordinateMock->method('getCriticalMetadataPolicyOperators')->willReturn(['regexp']);
+        $this->metadataPolicyResolverMock->expects($this->once())->method('ensureSupportedCriticalOperators')
+            ->with(['regexp']);
+        $this->metadataPolicyResolverMock->expects($this->once())->method('for')
+            ->with(EntityTypesEnum::OpenIdRelyingParty, [], ['regexp'])
+            ->willReturn([]);
+
+        $sut = $this->sut();
+        $sut->addLeaf($this->leafMock);
+        $sut->addSubordinate($this->subordinateMock);
+        $sut->addTrustAnchor($this->trustAnchorMock);
+
+        $this->assertSame([], $sut->getResolvedMetadata(EntityTypesEnum::OpenIdRelyingParty));
     }
 
 
