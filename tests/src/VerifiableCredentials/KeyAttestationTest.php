@@ -427,11 +427,11 @@ final class KeyAttestationTest extends TestCase
     public static function invalidHeaderProvider(): \Iterator
     {
         yield 'no type' => [['typ' => null], 'No Type header claim found.'];
-        yield 'type of a plain JWT' => [['typ' => 'JWT'], 'Invalid Type header claim (JWT)'];
-        yield 'type of a DPoP proof' => [['typ' => 'dpop+jwt'], 'Invalid Type header claim (dpop+jwt)'];
+        yield 'type of a plain JWT' => [['typ' => 'JWT'], 'Invalid Type header claim ("JWT")'];
+        yield 'type of a DPoP proof' => [['typ' => 'dpop+jwt'], 'Invalid Type header claim ("dpop+jwt")'];
         yield 'type of a Client Attestation' => [
             ['typ' => 'oauth-client-attestation+jwt'],
-            'Invalid Type header claim (oauth-client-attestation+jwt)',
+            'Invalid Type header claim ("oauth-client-attestation+jwt")',
         ];
         yield 'type with a parameter' => [['typ' => 'key-attestation+jwt;v=1'], 'Invalid Type header claim'];
         yield 'type that is not a string' => [['typ' => 1], 'Value is not a string'];

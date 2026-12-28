@@ -12,6 +12,7 @@ use SimpleSAML\OpenID\Exceptions\FetchException;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Jws\Factories\ParsedJwsFactory;
 use SimpleSAML\OpenID\Utils\ArtifactFetcher;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * @see \SimpleSAML\Test\OpenID\Jws\JwsFetcherTest
@@ -158,7 +159,7 @@ class JwsFetcher extends AbstractJwsFetcher
             $message = sprintf(
                 'Unexpected HTTP response for JWS fetch, status code: %s, reason: %s. URI %s',
                 $response->getStatusCode(),
-                $response->getReasonPhrase(),
+                ValueFormatter::format($response->getReasonPhrase()),
                 $uri,
             );
             $this->logger?->error($message);
@@ -174,7 +175,7 @@ class JwsFetcher extends AbstractJwsFetcher
         ) {
             $message = sprintf(
                 'Unexpected content type in response for JWS fetch: %s, expected: %s. URI %s',
-                $response->getHeaderLine(HttpHeadersEnum::ContentType->value),
+                ValueFormatter::format($response->getHeaderLine(HttpHeadersEnum::ContentType->value)),
                 $expectedContentTypeHttpHeader,
                 $uri,
             );

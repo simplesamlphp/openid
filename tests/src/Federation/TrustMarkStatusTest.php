@@ -117,7 +117,7 @@ final class TrustMarkStatusTest extends TestCase
         yield 'issued by another Entity' => [
             ['iss' => 'https://leaf.example.org/'],
             'issuer',
-            'it is issued by "https://leaf.example.org/", not by https://issuer.example.org/',
+            'it is issued by "https://leaf.example.org/", not by "https://issuer.example.org/"',
         ];
         yield 'about another Trust Mark' => [
             ['trust_mark' => self::trustMark('https://other.example.org/')->getToken()],

@@ -21,9 +21,11 @@ use SimpleSAML\OpenID\Jws\JwsDecorator;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(TrustMark::class)]
 #[UsesClass(ParsedJws::class)]
+#[UsesClass(ValueFormatter::class)]
 final class TrustMarkTest extends TestCase
 {
     protected MockObject $signatureMock;

@@ -26,6 +26,7 @@ use SimpleSAML\OpenID\Did\VerificationMethod;
 use SimpleSAML\OpenID\Exceptions\DidException;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Jwk\JwkDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\ValueAbstracts\KeyPair;
 use SimpleSAML\OpenID\ValueAbstracts\SignatureKeyPair;
 use SimpleSAML\OpenID\ValueAbstracts\SignatureKeyPairBag;
@@ -50,6 +51,7 @@ use SimpleSAML\Test\OpenID\Did\DidJwkResolverTest;
 #[UsesClass(KeyPair::class)]
 #[UsesClass(SignatureKeyPair::class)]
 #[UsesClass(SignatureKeyPairBag::class)]
+#[UsesClass(ValueFormatter::class)]
 final class DidDocumentFactoryTest extends TestCase
 {
     private const SUBJECT = 'did:web:example.org';
@@ -324,7 +326,7 @@ final class DidDocumentFactoryTest extends TestCase
                     ],
                 ],
             ],
-            'Unsupported verification method type: BogusKey2099.',
+            'Unsupported verification method type: "BogusKey2099".',
         ];
         yield 'controller is not a DID' => [
             [

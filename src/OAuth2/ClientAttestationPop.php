@@ -9,6 +9,7 @@ use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\JwtTypesEnum;
 use SimpleSAML\OpenID\Exceptions\ClientAttestationException;
 use SimpleSAML\OpenID\Jws\ParsedJws;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Throwable;
 
 /**
@@ -70,7 +71,7 @@ class ClientAttestationPop extends ParsedJws
             throw new ClientAttestationException(
                 sprintf(
                     'Invalid Type header claim (%s), expected %s.',
-                    $typ,
+                    ValueFormatter::format($typ),
                     JwtTypesEnum::OAuthClientAttestationPopJwt->value,
                 ),
             );

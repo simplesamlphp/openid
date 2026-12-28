@@ -7,6 +7,7 @@ namespace SimpleSAML\OpenID\VerifiableCredentials\VcDataModel\Claims;
 use SimpleSAML\OpenID\Codebooks\AtContextsEnum;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Exceptions\VcDataModelException;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\ValueAbstracts\ClaimInterface;
 
 /**
@@ -27,7 +28,7 @@ class VcAtContextClaimValue implements ClaimInterface
             throw new VcDataModelException(sprintf(
                 'Invalid VC @context claim. Base context should be %s, %s given.',
                 $expectedBaseContext->value,
-                $this->baseContext,
+                ValueFormatter::format($this->baseContext),
             ));
         }
     }

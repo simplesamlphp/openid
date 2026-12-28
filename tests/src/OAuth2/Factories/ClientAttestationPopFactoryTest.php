@@ -41,6 +41,7 @@ use SimpleSAML\OpenID\Serializers\JwsSerializerEnum;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 use SimpleSAML\OpenID\SupportedAlgorithms;
 use SimpleSAML\OpenID\SupportedSerializers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(ClientAttestationPopFactory::class)]
 #[UsesClass(ParsedJwsFactory::class)]
@@ -74,6 +75,7 @@ use SimpleSAML\OpenID\SupportedSerializers;
 #[UsesClass(JwsVerifierDecorator::class)]
 #[UsesClass(SupportedAlgorithms::class)]
 #[UsesClass(SupportedSerializers::class)]
+#[UsesClass(ValueFormatter::class)]
 final class ClientAttestationPopFactoryTest extends TestCase
 {
     protected const CLIENT_ID = 'https://client.example.org';

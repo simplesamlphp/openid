@@ -57,7 +57,9 @@ class KeyPairResolver
             $receiverDesignatedSignatureAlgorithmMetadataKey
             ])
         ) {
-            $this->logger?->debug('Receiver designated signature algorithm: ' . $receiverDesignatedAlg);
+            $this->logger?->debug(
+                'Receiver designated signature algorithm: ' . ValueFormatter::format($receiverDesignatedAlg),
+            );
             $targetAlgorithms['receiver'] = $receiverDesignatedAlg;
         }
 
@@ -66,7 +68,9 @@ class KeyPairResolver
             array_key_exists($senderDesignatedSignatureAlgorithmMetadataKey, $senderEntityMetadata) &&
             is_string($senderDesignatedAlg = $senderEntityMetadata[$senderDesignatedSignatureAlgorithmMetadataKey])
         ) {
-            $this->logger?->debug('Sender designated signature algorithm: ' . $senderDesignatedAlg);
+            $this->logger?->debug(
+                'Sender designated signature algorithm: ' . ValueFormatter::format($senderDesignatedAlg),
+            );
             $targetAlgorithms['sender'] = $senderDesignatedAlg;
         }
 
@@ -102,7 +106,9 @@ class KeyPairResolver
         ) {
             $receiverSupportedAlgs = $this->helpers->type()
                 ->enforceNonEmptyArrayWithValuesAsNonEmptyStrings($receiverSupportedAlgs);
-            $this->logger?->debug('Receiver supported signature algorithms: ' . implode(', ', $receiverSupportedAlgs));
+            $this->logger?->debug(
+                'Receiver supported signature algorithms: ' . ValueFormatter::format($receiverSupportedAlgs),
+            );
 
             $commonlySupportedAlgorithms = array_intersect($commonlySupportedAlgorithms, $receiverSupportedAlgs);
         }
@@ -114,7 +120,9 @@ class KeyPairResolver
         ) {
             $senderSupportedAlgs = $this->helpers->type()
                 ->ensureArrayWithValuesAsNonEmptyStrings($senderSupportedAlgs);
-            $this->logger?->debug('Sender supported signature algorithms: ' . implode(', ', $senderSupportedAlgs));
+            $this->logger?->debug(
+                'Sender supported signature algorithms: ' . ValueFormatter::format($senderSupportedAlgs),
+            );
 
             $commonlySupportedAlgorithms = array_intersect($commonlySupportedAlgorithms, $senderSupportedAlgs);
         }

@@ -6,11 +6,14 @@ namespace SimpleSAML\Test\OpenID\Federation\Claims;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Exceptions\InvalidValueException;
 use SimpleSAML\OpenID\Federation\Claims\NamingConstraintsClaimValue;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(NamingConstraintsClaimValue::class)]
+#[UsesClass(ValueFormatter::class)]
 final class NamingConstraintsClaimValueTest extends TestCase
 {
     public function testCanGetWhatItWasBuiltFrom(): void

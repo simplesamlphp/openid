@@ -333,6 +333,43 @@ final class TrustMarkValidatorTest extends TestCase
     }
 
 
+    /**
+     * An identifier is whatever the party which signed the token wrote there. A log must not show it as another entry.
+     */
+    public function testWritesAnIdentifierInOneLine(): void
+    {
+        $trustMarkType = "type\nTrust Mark validated" . str_repeat('.', 1000);
+        $leafEntityConfiguration = $this->createStub(EntityStatement::class);
+        $leafEntityConfiguration->method('getIssuer')->willReturn("https://leaf.example.org/\r\n");
+        $leafEntityConfiguration->method('getTrustMarks')->willReturn($this->trustMarksClaimBagMock);
+        $this->trustMarksClaimBagMock->method('getAllFor')->willReturn([]);
+        $messages = [];
+        $keepMessage = static function (string $message) use (&$messages): void {
+            $messages[] = $message;
+        };
+        $this->loggerMock->method('debug')->willReturnCallback($keepMessage);
+        $this->loggerMock->method('error')->willReturnCallback($keepMessage);
+
+        try {
+            $this->sut()->doForTrustMarkType(
+                $trustMarkType,
+                $leafEntityConfiguration,
+                $this->trustAnchorConfigurationMock,
+            );
+            $this->fail('There is no such Trust Mark.');
+        } catch (TrustMarkException $trustMarkException) {
+            $messages[] = $trustMarkException->getMessage();
+        }
+
+        $this->assertCount(4, $messages);
+
+        foreach ($messages as $message) {
+            $this->assertMatchesRegularExpression('/^[\x20-\x7E]{1,1200}$/D', $message);
+            $this->assertStringContainsString('"https://leaf.example.org/\r\n"', $message);
+        }
+    }
+
+
     public function testDoForTrustMarkTypeThrowsIfNoTrustMarkWithGivenId(): void
     {
         $this->cacheDecoratorMock->expects($this->never())->method('get');

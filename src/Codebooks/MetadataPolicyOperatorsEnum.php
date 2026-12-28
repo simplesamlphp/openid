@@ -331,7 +331,7 @@ enum MetadataPolicyOperatorsEnum: string
                     sprintf(
                         'Unsupported operator combination encountered for %s: %s',
                         $metadataPolicyOperatorsEnum->value,
-                        implode(', ', $parameterOperatorKeys),
+                        ValueFormatter::format($parameterOperatorKeys),
                     ),
                 );
             }
@@ -548,7 +548,7 @@ enum MetadataPolicyOperatorsEnum: string
             throw new MetadataPolicyException(
                 sprintf(
                     'Unsupported parameter %s value type (or contained value type) encountered for %s: %s',
-                    $parameterName,
+                    ValueFormatter::format($parameterName),
                     $this->value,
                     ValueFormatter::format($parameterValue),
                 ),

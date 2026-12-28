@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\ValueAbstracts;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\ValueAbstracts\TrustAnchorConfig;
 use SimpleSAML\OpenID\ValueAbstracts\TrustAnchorConfigBag;
 
 #[CoversClass(TrustAnchorConfigBag::class)]
+#[UsesClass(ValueFormatter::class)]
 final class TrustAnchorConfigBagTest extends TestCase
 {
     private function mockConfig(string $entityId): TrustAnchorConfig
@@ -58,7 +61,7 @@ final class TrustAnchorConfigBagTest extends TestCase
     {
         $bag = new TrustAnchorConfigBag();
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage("No trust anchor config found for entity ID 'https://non-existent.example.org'.");
+        $this->expectExceptionMessage('No trust anchor config found for entity ID "https://non-existent.example.org".');
         $bag->getByEntityIdOrFail('https://non-existent.example.org');
     }
 

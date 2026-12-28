@@ -382,11 +382,11 @@ final class ClientAttestationPopTest extends TestCase
     public static function invalidHeaderProvider(): \Iterator
     {
         yield 'no type' => [['typ' => null], 'No Type header claim found.'];
-        yield 'type of a plain JWT' => [['typ' => 'JWT'], 'Invalid Type header claim (JWT)'];
-        yield 'type of a DPoP proof' => [['typ' => 'dpop+jwt'], 'Invalid Type header claim (dpop+jwt)'];
+        yield 'type of a plain JWT' => [['typ' => 'JWT'], 'Invalid Type header claim ("JWT")'];
+        yield 'type of a DPoP proof' => [['typ' => 'dpop+jwt'], 'Invalid Type header claim ("dpop+jwt")'];
         yield 'type of the attestation' => [
             ['typ' => 'oauth-client-attestation+jwt'],
-            'Invalid Type header claim (oauth-client-attestation+jwt)',
+            'Invalid Type header claim ("oauth-client-attestation+jwt")',
         ];
         yield 'type with a parameter' => [
             ['typ' => 'oauth-client-attestation-pop+jwt;v=1'],

@@ -300,8 +300,8 @@ final class DpopProofTest extends TestCase
     public static function invalidHeaderProvider(): \Iterator
     {
         yield 'no type' => [['typ' => null], 'No Type header claim found.'];
-        yield 'type of a plain JWT' => [['typ' => 'JWT'], 'Invalid Type header claim (JWT)'];
-        yield 'type of an access token' => [['typ' => 'at+jwt'], 'Invalid Type header claim (at+jwt)'];
+        yield 'type of a plain JWT' => [['typ' => 'JWT'], 'Invalid Type header claim ("JWT")'];
+        yield 'type of an access token' => [['typ' => 'at+jwt'], 'Invalid Type header claim ("at+jwt")'];
         yield 'type with a parameter' => [['typ' => 'dpop+jwt;v=1'], 'Invalid Type header claim'];
         yield 'type that is not a string' => [['typ' => 1], 'Value is not a string'];
         yield 'no algorithm' => [['alg' => null], 'No Algorithm header claim found.'];

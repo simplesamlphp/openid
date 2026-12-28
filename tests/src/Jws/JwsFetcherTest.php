@@ -6,6 +6,7 @@ namespace SimpleSAML\Test\OpenID\Jws;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
@@ -20,9 +21,11 @@ use SimpleSAML\OpenID\Jws\Factories\ParsedJwsFactory;
 use SimpleSAML\OpenID\Jws\JwsFetcher;
 use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\Utils\ArtifactFetcher;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(JwsFetcher::class)]
 #[CoversClass(AbstractJwsFetcher::class)]
+#[UsesClass(ValueFormatter::class)]
 final class JwsFetcherTest extends TestCase
 {
     protected MockObject $parsedJwsFactoryMock;

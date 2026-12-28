@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SimpleSAML\OpenID\ValueAbstracts;
 
+use SimpleSAML\OpenID\Utils\ValueFormatter;
+
 /**
  * @see \SimpleSAML\Test\OpenID\ValueAbstracts\TrustAnchorConfigBagTest
  */
@@ -39,7 +41,10 @@ class TrustAnchorConfigBag
     public function getByEntityIdOrFail(string $entityId): TrustAnchorConfig
     {
         return $this->trustAnchorConfigs[$entityId] ??
-        throw new \InvalidArgumentException(sprintf("No trust anchor config found for entity ID '%s'.", $entityId));
+        throw new \InvalidArgumentException(sprintf(
+            'No trust anchor config found for entity ID %s.',
+            ValueFormatter::format($entityId),
+        ));
     }
 
 

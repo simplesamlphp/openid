@@ -68,7 +68,7 @@ class StatusListToken extends ParsedJws
             throw new StatusListTokenException(
                 sprintf(
                     'Invalid Type header claim (%s), expected %s.',
-                    $typ,
+                    ValueFormatter::format($typ),
                     JwtTypesEnum::StatusListJwt->value,
                 ),
             );

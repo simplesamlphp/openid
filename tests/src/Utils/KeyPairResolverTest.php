@@ -133,6 +133,48 @@ final class KeyPairResolverTest extends TestCase
     }
 
 
+    /**
+     * The metadata is what the other entity published, so a log must not show it as another entry.
+     */
+    public function testWritesTheAlgorithmsOfOthersInOneLine(): void
+    {
+        $algorithm = "RS256\nAnother entry" . str_repeat('.', 1000);
+        $messages = [];
+        $logger = $this->createStub(LoggerInterface::class);
+        $logger->method('debug')->willReturnCallback(
+            static function (string $message) use (&$messages): void {
+                $messages[] = $message;
+            },
+        );
+        $this->signatureKeyPairBagMock->method('getAllAlgorithmNamesUnique')->willReturn(['RS256']);
+        $sut = $this->sut(logger: $logger);
+
+        foreach ([['alg' => $algorithm], ['supported' => [$algorithm]]] as $metadata) {
+            foreach ([[$metadata, []], [[], $metadata]] as [$receiverMetadata, $senderMetadata]) {
+                try {
+                    $sut->resolveSignatureKeyPairByAlgorithm(
+                        $this->signatureKeyPairBagMock,
+                        $receiverMetadata,
+                        $senderMetadata,
+                        'alg',
+                        'supported',
+                        'alg',
+                        'supported',
+                    );
+                } catch (OpenIdException) {
+                    // An unknown algorithm is refused if it is the designated one.
+                }
+            }
+        }
+
+        $this->assertCount(4, preg_grep('/Another entry/', $messages) ?: []);
+
+        foreach ($messages as $message) {
+            $this->assertMatchesRegularExpression('/^[\x20-\x7E]{1,600}$/D', $message);
+        }
+    }
+
+
     public function testResolveConflictDesignatedAlgorithmsThrows(): void
     {
         $receiverMetadata = ['alg' => 'RS256'];

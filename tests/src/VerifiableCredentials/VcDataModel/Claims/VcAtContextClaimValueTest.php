@@ -7,9 +7,11 @@ namespace SimpleSAML\Test\OpenID\VerifiableCredentials\VcDataModel\Claims;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Codebooks\AtContextsEnum;
 use SimpleSAML\OpenID\Exceptions\VcDataModelException;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel\Claims\VcAtContextClaimValue;
 
 #[\PHPUnit\Framework\Attributes\CoversClass(VcAtContextClaimValue::class)]
+#[\PHPUnit\Framework\Attributes\UsesClass(ValueFormatter::class)]
 final class VcAtContextClaimValueTest extends TestCase
 {
     protected string $baseContext = AtContextsEnum::W3Org2018CredentialsV1->value;
@@ -44,6 +46,15 @@ final class VcAtContextClaimValueTest extends TestCase
         $this->expectExceptionMessage('context');
 
         $this->sut('invalid');
+    }
+
+
+    public function testWritesTheBaseContextInOneLine(): void
+    {
+        $this->expectException(VcDataModelException::class);
+        $this->expectExceptionMessageMatches('/^[\x20-\x7E]+ "invalid\\\\nentry" given\.$/D');
+
+        $this->sut("invalid\nentry");
     }
 
 

@@ -49,6 +49,12 @@ It used to be the output of `var_export()`, with line breaks, and grew far beyon
 size of a deeply nested value. If you compare messages, for example in tests, strings in
 them are now in double quotes.
 
+The same goes for identifiers and names another party has chosen, where they are part of a
+message: an Entity Identifier, a Trust Mark type, the type of a token, an algorithm in the
+metadata of a client, or the reason phrase and content type of a response. They were shown
+as they are, so one with a line break looked like another log entry. Several of them are a
+list as in JSON, such as `["add","one_of"]`.
+
 ### Cache keys
 
 `CacheDecorator::keyFor()` joined the elements of a key with a hyphen, so two lists of

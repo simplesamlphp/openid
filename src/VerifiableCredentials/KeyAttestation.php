@@ -16,6 +16,7 @@ use SimpleSAML\OpenID\Jws\JwsDecorator;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Throwable;
 
 /**
@@ -101,7 +102,11 @@ class KeyAttestation extends ParsedJws
 
         if (!$this->helpers->mediaType()->areJwtTypesEqual($typ, JwtTypesEnum::KeyAttestationJwt->value)) {
             throw new KeyAttestationException(
-                sprintf('Invalid Type header claim (%s), expected %s.', $typ, JwtTypesEnum::KeyAttestationJwt->value),
+                sprintf(
+                    'Invalid Type header claim (%s), expected %s.',
+                    ValueFormatter::format($typ),
+                    JwtTypesEnum::KeyAttestationJwt->value,
+                ),
             );
         }
 
@@ -136,7 +141,10 @@ class KeyAttestation extends ParsedJws
         $iat = parent::getIssuedAtNumericDate() ?? throw new KeyAttestationException('No Issued At claim found.');
 
         if (!is_int($iat)) {
-            throw new KeyAttestationException(sprintf('Issued At claim (%s) is not an integer.', $iat));
+            throw new KeyAttestationException(sprintf(
+                'Issued At claim (%s) is not an integer.',
+                ValueFormatter::format($iat),
+            ));
         }
 
         return $iat;
@@ -156,7 +164,10 @@ class KeyAttestation extends ParsedJws
         $exp = parent::getExpirationTimeNumericDate();
 
         if (!is_null($exp) && !is_int($exp)) {
-            throw new KeyAttestationException(sprintf('Expiration Time claim (%s) is not an integer.', $exp));
+            throw new KeyAttestationException(sprintf(
+                'Expiration Time claim (%s) is not an integer.',
+                ValueFormatter::format($exp),
+            ));
         }
 
         return $exp;

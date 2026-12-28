@@ -10,6 +10,7 @@ use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\JwtTypesEnum;
 use SimpleSAML\OpenID\Exceptions\DpopProofException;
 use SimpleSAML\OpenID\Jws\ParsedJws;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Throwable;
 
 /**
@@ -82,7 +83,11 @@ class DpopProof extends ParsedJws
 
         if (!$this->helpers->mediaType()->areJwtTypesEqual($typ, JwtTypesEnum::DpopJwt->value)) {
             throw new DpopProofException(
-                sprintf('Invalid Type header claim (%s), expected %s.', $typ, JwtTypesEnum::DpopJwt->value),
+                sprintf(
+                    'Invalid Type header claim (%s), expected %s.',
+                    ValueFormatter::format($typ),
+                    JwtTypesEnum::DpopJwt->value,
+                ),
             );
         }
 

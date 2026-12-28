@@ -118,7 +118,7 @@ class MetadataPolicyApplicator
                         throw new MetadataPolicyException(
                             sprintf(
                                 'Metadata parameter %s, value %s is not one of %s.',
-                                $policyParameterName,
+                                ValueFormatter::format($policyParameterName),
                                 ValueFormatter::format($metadataParameterValueBeforePolicy),
                                 ValueFormatter::format($operatorValue),
                             ),
@@ -166,7 +166,7 @@ class MetadataPolicyApplicator
                         throw new MetadataPolicyException(
                             sprintf(
                                 'Parameter %s, operator %s, value %s is not superset of %s.',
-                                $policyParameterName,
+                                ValueFormatter::format($policyParameterName),
                                 $metadataPolicyOperatorEnum->value,
                                 ValueFormatter::format($metadataParameterValueBeforePolicy),
                                 ValueFormatter::format($operatorValue),
@@ -186,7 +186,7 @@ class MetadataPolicyApplicator
                         throw new MetadataPolicyException(
                             sprintf(
                                 'Parameter %s is marked as essential by policy, but not present in metadata.',
-                                $policyParameterName,
+                                ValueFormatter::format($policyParameterName),
                             ),
                         );
                     }

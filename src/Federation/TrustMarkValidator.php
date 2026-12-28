@@ -91,10 +91,10 @@ class TrustMarkValidator
         $this->logger?->debug(
             sprintf(
                 'Trust Mark %s validation %s for leaf entity %s under Trust Anchor %s.',
-                $trustMarkType,
+                ValueFormatter::format($trustMarkType),
                 $isCached ? 'found in cache' : 'not cached',
-                $leafEntityConfiguration->getIssuer(),
-                $trustAnchorEntityConfiguration->getIssuer(),
+                ValueFormatter::format($leafEntityConfiguration->getIssuer()),
+                ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
             ),
         );
 
@@ -233,9 +233,9 @@ class TrustMarkValidator
         $this->logger?->debug(
             sprintf(
                 'Validating Trust Mark %s for leaf entity %s under Trust Anchor %s.',
-                $trustMarkType,
-                $leafEntityConfiguration->getIssuer(),
-                $trustAnchorEntityConfiguration->getIssuer(),
+                ValueFormatter::format($trustMarkType),
+                ValueFormatter::format($leafEntityConfiguration->getIssuer()),
+                ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
             ),
         );
 
@@ -244,7 +244,7 @@ class TrustMarkValidator
         if (is_null($trustMarksClaimBag)) {
             $error = sprintf(
                 'Leaf entity %s does not have any Trust Marks available.',
-                $leafEntityConfiguration->getIssuer(),
+                ValueFormatter::format($leafEntityConfiguration->getIssuer()),
             );
 
             $this->logger?->error($error);
@@ -254,8 +254,8 @@ class TrustMarkValidator
         $this->logger?->debug(
             sprintf(
                 'Leaf entity %s has Trust Marks available, checking for Trust Mark %s.',
-                $leafEntityConfiguration->getIssuer(),
-                $trustMarkType,
+                ValueFormatter::format($leafEntityConfiguration->getIssuer()),
+                ValueFormatter::format($trustMarkType),
             ),
             ['trustMarksClaimBag' => $trustMarksClaimBag->jsonSerialize()],
         );
@@ -265,8 +265,8 @@ class TrustMarkValidator
         if ($trustMarksClaimValues === []) {
             $error = sprintf(
                 'Leaf entity %s has no claims for Trust Mark %s.',
-                $leafEntityConfiguration->getIssuer(),
-                $trustMarkType,
+                ValueFormatter::format($leafEntityConfiguration->getIssuer()),
+                ValueFormatter::format($trustMarkType),
             );
             $this->logger?->debug($error);
             throw new TrustMarkException($error);
@@ -275,9 +275,9 @@ class TrustMarkValidator
         $this->logger?->debug(
             sprintf(
                 'Leaf entity %s has %s claim/claims for Trust Mark %s.',
-                $leafEntityConfiguration->getIssuer(),
+                ValueFormatter::format($leafEntityConfiguration->getIssuer()),
                 count($trustMarksClaimValues),
-                $trustMarkType,
+                ValueFormatter::format($trustMarkType),
             ),
         );
 
@@ -287,10 +287,10 @@ class TrustMarkValidator
             $this->logger?->debug(
                 sprintf(
                     'Validating Trust Mark %s using claim %s for leaf entity %s, under Trust Anchor %s.',
-                    $trustMarkType,
+                    ValueFormatter::format($trustMarkType),
                     $idx,
-                    $leafEntityConfiguration->getIssuer(),
-                    $trustAnchorEntityConfiguration->getIssuer(),
+                    ValueFormatter::format($leafEntityConfiguration->getIssuer()),
+                    ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
                 ),
                 ['trustMarkClaim' => $trustMarksClaimValue->jsonSerialize()],
             );
@@ -308,10 +308,10 @@ class TrustMarkValidator
                 $this->logger?->debug(
                     sprintf(
                         'Trust Mark %s validated using claim %s for leaf entity %s, under Trust Anchor %s.',
-                        $trustMarkType,
+                        ValueFormatter::format($trustMarkType),
                         $idx,
-                        $leafEntityConfiguration->getIssuer(),
-                        $trustAnchorEntityConfiguration->getIssuer(),
+                        ValueFormatter::format($leafEntityConfiguration->getIssuer()),
+                        ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
                     ),
                 );
                 return;
@@ -320,10 +320,10 @@ class TrustMarkValidator
                     sprintf(
                         'Trust Mark %s validation failed using claim %s for leaf entity %s, under Trust Anchor' .
                         ' %s. Error was %s. Trying next if available.',
-                        $trustMarkType,
+                        ValueFormatter::format($trustMarkType),
                         $idx,
-                        $leafEntityConfiguration->getIssuer(),
-                        $trustAnchorEntityConfiguration->getIssuer(),
+                        ValueFormatter::format($leafEntityConfiguration->getIssuer()),
+                        ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
                         $exception->getMessage(),
                     ),
                 );
@@ -334,9 +334,9 @@ class TrustMarkValidator
         throw new TrustMarkException(
             sprintf(
                 'Could not validate Trust Mark %s for leaf entity %s under Trust Anchor %s.',
-                $trustMarkType,
-                $leafEntityConfiguration->getIssuer(),
-                $trustAnchorEntityConfiguration->getIssuer(),
+                ValueFormatter::format($trustMarkType),
+                ValueFormatter::format($leafEntityConfiguration->getIssuer()),
+                ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
             ),
         );
     }
@@ -454,8 +454,8 @@ class TrustMarkValidator
             throw new TrustMarkException(
                 sprintf(
                     'Invalid Trust Mark Type identifier: %s != %s.',
-                    $trustMarksClaimValue->getTrustMarkType(),
-                    $trustMark->getTrustMarkType(),
+                    ValueFormatter::format($trustMarksClaimValue->getTrustMarkType()),
+                    ValueFormatter::format($trustMark->getTrustMarkType()),
                 ),
             );
         }
@@ -471,8 +471,8 @@ class TrustMarkValidator
             if ($value !== $trustMarkPayload[$key]) {
                 throw new TrustMarkException(
                     sprintf(
-                        "Trust Mark Claim value for '%s' is different from Trust Mark JWT value: %s != %s",
-                        $key,
+                        'Trust Mark Claim value for %s is different from Trust Mark JWT value: %s != %s',
+                        ValueFormatter::format($key),
                         ValueFormatter::format($value),
                         ValueFormatter::format($trustMarkPayload[$key]),
                     ),
@@ -602,9 +602,9 @@ class TrustMarkValidator
 
         $this->logger?->debug(sprintf(
             'Trust Mark %s validated for leaf entity %s under Trust Anchor %s.',
-            $trustMark->getTrustMarkType(),
-            $leafEntityConfiguration->getIssuer(),
-            $trustAnchorEntityConfiguration->getIssuer(),
+            ValueFormatter::format($trustMark->getTrustMarkType()),
+            ValueFormatter::format($leafEntityConfiguration->getIssuer()),
+            ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
         ));
 
         if (!is_null($this->cacheDecorator)) {
@@ -612,9 +612,9 @@ class TrustMarkValidator
             $cacheTtl = $this->maxCacheDurationDecorator->lowestInSecondsComparedToExpirationTime($expirationTime);
             $this->logger?->debug(sprintf(
                 'Caching Trust Mark %s validation for leaf entity %s under Trust Anchor %s with TTL %s.',
-                $trustMark->getTrustMarkType(),
-                $leafEntityConfiguration->getIssuer(),
-                $trustAnchorEntityConfiguration->getIssuer(),
+                ValueFormatter::format($trustMark->getTrustMarkType()),
+                ValueFormatter::format($leafEntityConfiguration->getIssuer()),
+                ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
                 $cacheTtl,
             ));
             try {
@@ -637,9 +637,9 @@ class TrustMarkValidator
                 $this->logger?->error(sprintf(
                     'Error caching Trust Mark %s validation for leaf entity %s under Trust Anchor %s with TTL' .
                     ' %s. Error was: %s.',
-                    $trustMark->getTrustMarkType(),
-                    $leafEntityConfiguration->getIssuer(),
-                    $trustAnchorEntityConfiguration->getIssuer(),
+                    ValueFormatter::format($trustMark->getTrustMarkType()),
+                    ValueFormatter::format($leafEntityConfiguration->getIssuer()),
+                    ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
                     $cacheTtl,
                     $exception->getMessage(),
                 ));
@@ -662,9 +662,9 @@ class TrustMarkValidator
         if ($trustMark->getSubject() !== $leafEntityConfiguration->getIssuer()) {
             $error = sprintf(
                 'Leaf entity %s is different than the subject %s of Trust Mark %s',
-                $leafEntityConfiguration->getIssuer(),
-                $trustMark->getSubject(),
-                $trustMark->getTrustMarkType(),
+                ValueFormatter::format($leafEntityConfiguration->getIssuer()),
+                ValueFormatter::format($trustMark->getSubject()),
+                ValueFormatter::format($trustMark->getTrustMarkType()),
             );
             $this->logger?->error($error);
             throw new TrustMarkException($error);
@@ -673,8 +673,8 @@ class TrustMarkValidator
         $this->logger?->debug(
             sprintf(
                 'Leaf entity %s is the subject of the Trust Mark %s.',
-                $leafEntityConfiguration->getIssuer(),
-                $trustMark->getTrustMarkType(),
+                ValueFormatter::format($leafEntityConfiguration->getIssuer()),
+                ValueFormatter::format($trustMark->getTrustMarkType()),
             ),
         );
     }
@@ -695,7 +695,7 @@ class TrustMarkValidator
             $this->logger?->debug(
                 sprintf(
                     'Trust Anchor %s does not define Trust Mark Issuers. Skipping validation.',
-                    $trustAnchorEntityConfiguration->getIssuer(),
+                    ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
                 ),
             );
             return;
@@ -704,7 +704,7 @@ class TrustMarkValidator
         $this->logger?->debug(
             sprintf(
                 'Trust Anchor %s defines Trust Mark Issuers.',
-                $trustAnchorEntityConfiguration->getIssuer(),
+                ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
             ),
             ['trustMarkIssuers' => $trustMarkIssuersClaimBag->jsonSerialize()],
         );
@@ -715,8 +715,8 @@ class TrustMarkValidator
             $this->logger?->debug(
                 sprintf(
                     'Trust Anchor %s does not define issuers of Trust Mark %s. Skipping validation.',
-                    $trustAnchorEntityConfiguration->getIssuer(),
-                    $trustMark->getTrustMarkType(),
+                    ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
+                    ValueFormatter::format($trustMark->getTrustMarkType()),
                 ),
             );
             return;
@@ -726,8 +726,8 @@ class TrustMarkValidator
             $this->logger?->debug(
                 sprintf(
                     'Trust Anchor %s defines any issuers of Trust Mark %s. Skipping validation.',
-                    $trustAnchorEntityConfiguration->getIssuer(),
-                    $trustMark->getTrustMarkType(),
+                    ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
+                    ValueFormatter::format($trustMark->getTrustMarkType()),
                 ),
             );
             return;
@@ -736,18 +736,18 @@ class TrustMarkValidator
         $this->logger?->debug(
             sprintf(
                 'Trust Anchor %s defines issuers %s of Trust Mark %s.',
-                $trustAnchorEntityConfiguration->getIssuer(),
-                implode(', ', $trustMarkIssuersClaimValue->getTrustMarkIssuers()),
-                $trustMark->getTrustMarkType(),
+                ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
+                ValueFormatter::format($trustMarkIssuersClaimValue->getTrustMarkIssuers()),
+                ValueFormatter::format($trustMark->getTrustMarkType()),
             ),
         );
 
         if (!in_array($trustMark->getIssuer(), $trustMarkIssuersClaimValue->getTrustMarkIssuers(), true)) {
             $error = sprintf(
                 'Trust Mark %s is not issued by any of the Trust Mark Issuers %s defined by Trust Anchor %s.',
-                $trustMark->getTrustMarkType(),
-                implode(', ', $trustMarkIssuersClaimValue->getTrustMarkIssuers()),
-                $trustAnchorEntityConfiguration->getIssuer(),
+                ValueFormatter::format($trustMark->getTrustMarkType()),
+                ValueFormatter::format($trustMarkIssuersClaimValue->getTrustMarkIssuers()),
+                ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
             );
 
             $this->logger?->error($error);
@@ -757,9 +757,9 @@ class TrustMarkValidator
         $this->logger?->debug(
             sprintf(
                 'Trust Mark %s is issued by one of the Trust Mark Issuers %s defined by Trust Anchor %s.',
-                $trustMark->getTrustMarkType(),
-                implode(', ', $trustMarkIssuersClaimValue->getTrustMarkIssuers()),
-                $trustAnchorEntityConfiguration->getIssuer(),
+                ValueFormatter::format($trustMark->getTrustMarkType()),
+                ValueFormatter::format($trustMarkIssuersClaimValue->getTrustMarkIssuers()),
+                ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
             ),
         );
     }
@@ -778,8 +778,8 @@ class TrustMarkValidator
         $this->logger?->debug(
             sprintf(
                 'Validating Trust Mark Issuer %s by resolving its Trust Chain with Trust Anchor %s.',
-                $trustMark->getIssuer(),
-                $trustAnchorEntityConfiguration->getIssuer(),
+                ValueFormatter::format($trustMark->getIssuer()),
+                ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
             ),
         );
 
@@ -791,8 +791,8 @@ class TrustMarkValidator
         } catch (Throwable $throwable) {
             $error = sprintf(
                 'Error resolving Trust Chain for Issuer %s using Trust Anchor %s. Error was: %s',
-                $trustMark->getIssuer(),
-                $trustAnchorEntityConfiguration->getIssuer(),
+                ValueFormatter::format($trustMark->getIssuer()),
+                ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
                 $throwable->getMessage(),
             );
 
@@ -803,8 +803,8 @@ class TrustMarkValidator
         $this->logger?->debug(
             sprintf(
                 'Successfully resolved Trust Chain for Issuer %s using Trust Anchor %s',
-                $trustMark->getIssuer(),
-                $trustAnchorEntityConfiguration->getIssuer(),
+                ValueFormatter::format($trustMark->getIssuer()),
+                ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
             ),
             ['resolvedTrustChainForIssuer' => $trustMarkIssuerChain->jsonSerialize()],
         );
@@ -865,14 +865,17 @@ class TrustMarkValidator
             $this->logger?->debug(
                 sprintf(
                     'Trust Anchor %s does not define Trust Mark Owners. Skipping delegation validation.',
-                    $trustAnchorEntityConfiguration->getIssuer(),
+                    ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
                 ),
             );
             return null;
         }
 
         $this->logger?->debug(
-            sprintf('Trust Anchor %s defines Trust Mark Owners.', $trustAnchorEntityConfiguration->getIssuer()),
+            sprintf(
+                'Trust Anchor %s defines Trust Mark Owners.',
+                ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
+            ),
             ['trustMarkOwners' => $trustMarkOwnersBag->jsonSerialize()],
         );
 
@@ -882,8 +885,8 @@ class TrustMarkValidator
             $this->logger?->debug(
                 sprintf(
                     'Trust Anchor %s does not define owner of Trust Mark %s. Skipping delegation validation.',
-                    $trustAnchorEntityConfiguration->getIssuer(),
-                    $trustMark->getTrustMarkType(),
+                    ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
+                    ValueFormatter::format($trustMark->getTrustMarkType()),
                 ),
             );
             return null;
@@ -892,9 +895,9 @@ class TrustMarkValidator
         $this->logger?->debug(
             sprintf(
                 'Trust Anchor %s defines owner %s of Trust Mark %s. Continuing delegation validation.',
-                $trustAnchorEntityConfiguration->getIssuer(),
-                $trustMarkOwnersClaimValue->getSubject(),
-                $trustMark->getTrustMarkType(),
+                ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
+                ValueFormatter::format($trustMarkOwnersClaimValue->getSubject()),
+                ValueFormatter::format($trustMark->getTrustMarkType()),
             ),
         );
 
@@ -903,14 +906,14 @@ class TrustMarkValidator
         if (is_null($trustMarkDelegationClaim)) {
             $error = sprintf(
                 'Trust Mark %s is missing a Delegation claim.',
-                $trustMark->getTrustMarkType(),
+                ValueFormatter::format($trustMark->getTrustMarkType()),
             );
             $this->logger?->error($error);
             throw new TrustMarkException($error);
         }
 
         $this->logger?->debug(
-            sprintf('Trust Mark %s has a Delegation claim.', $trustMark->getTrustMarkType()),
+            sprintf('Trust Mark %s has a Delegation claim.', ValueFormatter::format($trustMark->getTrustMarkType())),
             ['trustMarkDelegationClaim' => $trustMarkDelegationClaim],
         );
 
@@ -939,8 +942,8 @@ class TrustMarkValidator
         if ($trustMarkDelegation->getIssuer() !== $trustMarkOwnersClaimValue->getSubject()) {
             $error = sprintf(
                 'Trust Mark Delegation Issuer claim validation failed. Value was %s, but expected %s.',
-                $trustMarkDelegation->getIssuer(),
-                $trustMarkOwnersClaimValue->getSubject(),
+                ValueFormatter::format($trustMarkDelegation->getIssuer()),
+                ValueFormatter::format($trustMarkOwnersClaimValue->getSubject()),
             );
 
             $this->logger?->error($error);
@@ -954,8 +957,8 @@ class TrustMarkValidator
         if ($trustMark->getIssuer() !== $trustMarkDelegation->getSubject()) {
             $error = sprintf(
                 'Trust Mark Issuer claim validation failed. Value was %s, but expected %s.',
-                $trustMark->getIssuer(),
-                $trustMarkDelegation->getSubject(),
+                ValueFormatter::format($trustMark->getIssuer()),
+                ValueFormatter::format($trustMarkDelegation->getSubject()),
             );
 
             $this->logger?->error($error);
@@ -969,8 +972,8 @@ class TrustMarkValidator
         if ($trustMark->getTrustMarkType() !== $trustMarkDelegation->getTrustMarkType()) {
             $error = sprintf(
                 'Trust Mark Type claim validation failed. Value was %s, but expected %s.',
-                $trustMark->getTrustMarkType(),
-                $trustMarkDelegation->getTrustMarkType(),
+                ValueFormatter::format($trustMark->getTrustMarkType()),
+                ValueFormatter::format($trustMarkDelegation->getTrustMarkType()),
             );
 
             $this->logger?->error($error);
@@ -1107,7 +1110,10 @@ class TrustMarkValidator
 
         if ($additionallyValidStatues === []) {
             throw new TrustMarkStatusException(
-                sprintf('Trust Mark Status %s is not valid.', $trustMarkStatusResponse->getStatus()),
+                sprintf(
+                    'Trust Mark Status %s is not valid.',
+                    ValueFormatter::format($trustMarkStatusResponse->getStatus()),
+                ),
             );
         }
 
@@ -1128,7 +1134,10 @@ class TrustMarkValidator
         }
 
         throw new TrustMarkStatusException(
-            sprintf('Trust Mark Status %s is not valid.', $trustMarkStatusResponse->getStatus()),
+            sprintf(
+                'Trust Mark Status %s is not valid.',
+                ValueFormatter::format($trustMarkStatusResponse->getStatus()),
+            ),
         );
     }
 
@@ -1151,7 +1160,7 @@ class TrustMarkValidator
                 throw new TrustMarkStatusException(sprintf(
                     'it is issued by %s, not by %s',
                     ValueFormatter::format($trustMarkStatusResponse->getIssuer()),
-                    $trustMarkIssuerEntityConfiguration->getIssuer(),
+                    ValueFormatter::format($trustMarkIssuerEntityConfiguration->getIssuer()),
                 ));
             }
 

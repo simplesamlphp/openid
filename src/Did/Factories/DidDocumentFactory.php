@@ -16,6 +16,7 @@ use SimpleSAML\OpenID\Did\MultibaseKeyDecoder;
 use SimpleSAML\OpenID\Did\PublicJwkValidator;
 use SimpleSAML\OpenID\Did\VerificationMethod;
 use SimpleSAML\OpenID\Exceptions\DidException;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\ValueAbstracts\SignatureKeyPair;
 use SimpleSAML\OpenID\ValueAbstracts\SignatureKeyPairBag;
 
@@ -509,7 +510,10 @@ class DidDocumentFactory
         $type = VerificationMethodTypeEnum::tryFrom($typeValue);
 
         if (!$type instanceof VerificationMethodTypeEnum) {
-            throw new DidException(sprintf('Unsupported verification method type: %s.', $typeValue));
+            throw new DidException(sprintf(
+                'Unsupported verification method type: %s.',
+                ValueFormatter::format($typeValue),
+            ));
         }
 
         $controller = $this->requireString(

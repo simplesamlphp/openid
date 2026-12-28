@@ -9,6 +9,7 @@ use SimpleSAML\OpenID\Codebooks\ContentTypesEnum;
 use SimpleSAML\OpenID\Codebooks\JwtTypesEnum;
 use SimpleSAML\OpenID\Exceptions\JwtAccessTokenException;
 use SimpleSAML\OpenID\Jws\ParsedJws;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * JWT access token abstraction from RFC 9068, JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens.
@@ -61,7 +62,7 @@ class JwtAccessToken extends ParsedJws
             throw new JwtAccessTokenException(
                 sprintf(
                     'Invalid Type header claim (%s), expected %s or %s.',
-                    $typ,
+                    ValueFormatter::format($typ),
                     JwtTypesEnum::AtJwt->value,
                     ContentTypesEnum::ApplicationAtJwt->value,
                 ),

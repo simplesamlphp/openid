@@ -7,6 +7,7 @@ namespace SimpleSAML\OpenID\Federation\Claims;
 use JsonSerializable;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Exceptions\InvalidValueException;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use stdClass;
 
 /**
@@ -153,8 +154,8 @@ class NamingConstraintsClaimValue implements JsonSerializable
         // A top-level domain has one label only, so ".org" is a constraint, while a host called "org" is not.
         if (is_null($domainName) || (!$isSubtree && !str_contains($domainName, '.'))) {
             throw new InvalidValueException(sprintf(
-                'Naming constraint "%s" is not a fully qualified domain name, with or without a leading period.',
-                $constraint,
+                'Naming constraint %s is not a fully qualified domain name, with or without a leading period.',
+                ValueFormatter::format($constraint),
             ));
         }
 

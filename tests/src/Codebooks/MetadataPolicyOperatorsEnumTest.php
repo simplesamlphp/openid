@@ -730,7 +730,7 @@ final class MetadataPolicyOperatorsEnumTest extends TestCase
         $this->addToAssertionCount(2);
 
         $this->expectException(MetadataPolicyException::class);
-        $this->expectExceptionMessage('Unsupported parameter sample value type');
+        $this->expectExceptionMessage('Unsupported parameter "sample" value type');
         MetadataPolicyOperatorsEnum::SubsetOf->validateMetadataParameterValueType('a', 'sample');
     }
 }

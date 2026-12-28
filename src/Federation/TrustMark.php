@@ -15,6 +15,7 @@ use SimpleSAML\OpenID\Jws\JwsDecorator;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * @see \SimpleSAML\Test\OpenID\Federation\TrustMarkTest
@@ -160,7 +161,7 @@ class TrustMark extends ParsedJws
             throw new TrustMarkException(sprintf(
                 'Invalid Type header claim. Expected %s, got %s.',
                 $this->expectedJwtType->value,
-                $typ,
+                ValueFormatter::format($typ),
             ));
         }
 
