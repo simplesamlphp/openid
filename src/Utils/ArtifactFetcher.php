@@ -138,7 +138,7 @@ class ArtifactFetcher
             $artifact = $this->cacheDecorator->get(null, $keyElement, ...$keyElements);
         } catch (Throwable $throwable) {
             $this->logger?->error(
-                'Error trying to get artifact from cache: ' . $throwable->getMessage(),
+                'Error trying to get artifact from cache: ' . ValueFormatter::formatMessage($throwable),
                 $this->keyLogContext($keyElement, ...$keyElements),
             );
             return null;
@@ -196,8 +196,8 @@ class ArtifactFetcher
         } catch (Throwable $throwable) {
             $message = sprintf(
                 'Error sending HTTP request to %s. Error was: %s',
-                $uri,
-                $throwable->getMessage(),
+                ValueFormatter::format($uri),
+                ValueFormatter::formatMessage($throwable),
             );
             $this->logger?->error($message);
             throw new FetchException($message, (int)$throwable->getCode(), $throwable);
@@ -232,7 +232,7 @@ class ArtifactFetcher
         try {
             return $this->httpClientDecorator->readResponseBodyAsString($response, $maxSizeBytes);
         } catch (Throwable $throwable) {
-            $message = 'Error reading HTTP response body. Error was: ' . $throwable->getMessage();
+            $message = 'Error reading HTTP response body. Error was: ' . ValueFormatter::formatMessage($throwable);
             $this->logger?->error($message);
             throw new FetchException($message, (int)$throwable->getCode(), $throwable);
         }
@@ -286,7 +286,7 @@ class ArtifactFetcher
             );
         } catch (Throwable $throwable) {
             $this->logger?->error(
-                'Error saving artifact to cache: ' . $throwable->getMessage(),
+                'Error saving artifact to cache: ' . ValueFormatter::formatMessage($throwable),
                 $this->artifactLogContext($artifact) +
                 ['ttl' => $ttl] + $this->keyLogContext($keyElement, ...$keyElements),
             );

@@ -31,6 +31,7 @@ use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Network\AddressResolver;
 use SimpleSAML\OpenID\Network\AddressValidator;
 use SimpleSAML\OpenID\Network\DestinationPolicy;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(DidWebResolver::class)]
 #[UsesClass(AbstractDidResolver::class)]
@@ -40,6 +41,7 @@ use SimpleSAML\OpenID\Network\DestinationPolicy;
 #[UsesClass(AddressValidator::class)]
 #[UsesClass(Helpers::class)]
 #[UsesClass(Helpers\Json::class)]
+#[UsesClass(ValueFormatter::class)]
 final class DidWebResolverTest extends TestCase
 {
     private const DID = 'did:web:example.org';

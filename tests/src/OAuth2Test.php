@@ -42,6 +42,7 @@ use SimpleSAML\OpenID\Serializers\JwsSerializerEnum;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 use SimpleSAML\OpenID\SupportedAlgorithms;
 use SimpleSAML\OpenID\SupportedSerializers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(OAuth2::class)]
 #[UsesClass(DateIntervalDecoratorFactory::class)]
@@ -80,6 +81,7 @@ use SimpleSAML\OpenID\SupportedSerializers;
 #[UsesClass(SignatureAlgorithmEnum::class)]
 #[UsesClass(JwsSerializerBag::class)]
 #[UsesClass(JwsSerializerEnum::class)]
+#[UsesClass(ValueFormatter::class)]
 final class OAuth2Test extends TestCase
 {
     protected function sut(): OAuth2

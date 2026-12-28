@@ -14,12 +14,14 @@ use SimpleSAML\OpenID\Did\MultibaseKeyDecoder;
 use SimpleSAML\OpenID\Exceptions\DidException;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Helpers\Base64Url;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(DidKeyJwkResolver::class)]
 #[UsesClass(MultibaseKeyDecoder::class)]
 #[UsesClass(Helpers::class)]
 #[UsesClass(Helpers\Json::class)]
 #[UsesClass(Helpers\Base64Url::class)]
+#[UsesClass(ValueFormatter::class)]
 final class DidKeyJwkResolverTest extends TestCase
 {
     private MockObject $helpersMock;
@@ -412,7 +414,7 @@ final class DidKeyJwkResolverTest extends TestCase
             ->willThrowException(new \InvalidArgumentException('Test exception'));
 
         $this->expectException(DidException::class);
-        $this->expectExceptionMessage('Error processing did:key: Test exception');
+        $this->expectExceptionMessage('Error processing did:key: "Test exception"');
 
         $resolverMock->extractJwkFromDidKey('did:key:z123');
     }

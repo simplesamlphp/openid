@@ -51,9 +51,17 @@ them are now in double quotes.
 
 The same goes for identifiers and names another party has chosen, where they are part of a
 message: an Entity Identifier, a Trust Mark type, the type of a token, an algorithm in the
-metadata of a client, or the reason phrase and content type of a response. They were shown
-as they are, so one with a line break looked like another log entry. Several of them are a
-list as in JSON, such as `["add","one_of"]`.
+metadata of a client, the URI, host or scheme of a request which failed or was refused, or
+the reason phrase and content type of a response. They were shown as they are, so one with
+a line break looked like another log entry. Several of them are a list as in JSON, such as
+`["add","one_of"]`.
+
+The same goes for the message of an exception of another package, or of PHP, which the
+library repeats in its own: it can have such a value in it, such as the `alg` of a token
+which is not supported.
+
+The context array of a log entry (PSR-3) has these values as they are: a logger which writes
+it has to encode it, as with JSON.
 
 ### Cache keys
 

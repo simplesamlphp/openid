@@ -16,6 +16,7 @@ use SimpleSAML\OpenID\Factories\ClaimFactory;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Jwks\Factories\JwksDecoratorFactory;
 use SimpleSAML\OpenID\Jwks\Factories\SignedJwksFactory;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Throwable;
 
 /**
@@ -51,7 +52,7 @@ class JwksFetcher
         try {
             $jwks = $this->helpers->json()->decode($jwksJson);
         } catch (\JsonException $jsonException) {
-            $message = 'Error trying to decode JWKS JSON document: ' . $jsonException->getMessage();
+            $message = 'Error trying to decode JWKS JSON document: ' . ValueFormatter::formatMessage($jsonException);
             $this->logger?->error($message);
             throw new JwksException($message, $jsonException->getCode(), $jsonException);
         }
@@ -75,7 +76,7 @@ class JwksFetcher
             $jwksJson = $this->cacheDecorator?->get(null, self::CACHE_KEY_PREFIX, $uri);
         } catch (Throwable $throwable) {
             $this->logger?->error(
-                'Error trying to get JWKS document from cache: ' . $throwable->getMessage(),
+                'Error trying to get JWKS document from cache: ' . ValueFormatter::formatMessage($throwable),
                 ['uri' => $uri],
             );
             return null;
@@ -159,7 +160,7 @@ class JwksFetcher
             $this->logger?->debug('JWKS JSON saved to cache.', ['uri' => $uri]);
         } catch (Throwable $throwable) {
             $this->logger?->error(
-                'Error setting JWKS JSON to cache: ' . $throwable->getMessage(),
+                'Error setting JWKS JSON to cache: ' . ValueFormatter::formatMessage($throwable),
                 ['uri' => $uri],
             );
         }
@@ -210,7 +211,7 @@ class JwksFetcher
             return $this->jwksDecoratorFactory->fromKeySetData($signedJwks->jsonSerialize());
         } catch (Throwable $throwable) {
             $this->logger?->warning(
-                'Not using the Signed JWKS from cache: ' . $throwable->getMessage(),
+                'Not using the Signed JWKS from cache: ' . ValueFormatter::formatMessage($throwable),
                 ['uri' => $uri],
             );
 
@@ -302,7 +303,7 @@ class JwksFetcher
             );
         } catch (Throwable $throwable) {
             $this->logger?->error(
-                'Error setting Signed JWKS to cache: ' . $throwable->getMessage(),
+                'Error setting Signed JWKS to cache: ' . ValueFormatter::formatMessage($throwable),
                 ['uri' => $uri],
             );
         }

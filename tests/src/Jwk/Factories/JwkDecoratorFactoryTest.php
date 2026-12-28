@@ -13,10 +13,12 @@ use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Exceptions\OpenIdException;
 use SimpleSAML\OpenID\Jwk\Factories\JwkDecoratorFactory;
 use SimpleSAML\OpenID\Jwk\JwkDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Throwable;
 
 #[CoversClass(JwkDecoratorFactory::class)]
 #[UsesClass(JwkDecorator::class)]
+#[UsesClass(ValueFormatter::class)]
 final class JwkDecoratorFactoryTest extends TestCase
 {
     protected const PASSWORD = 'traditional-password';
@@ -142,7 +144,7 @@ final class JwkDecoratorFactoryTest extends TestCase
 
         // It gets as far as the contents of the file.
         $this->expectException(OpenIdException::class);
-        $this->expectExceptionMessage('Could not load the key: Unable to');
+        $this->expectExceptionMessage('Could not load the key: "Unable to');
         $sut->fromPkcs1Or8KeyFile(__FILE__);
     }
 
@@ -235,7 +237,7 @@ final class JwkDecoratorFactoryTest extends TestCase
     public function testRefusesAKeyInTheTraditionalFormatItCanNotDecrypt(?string $password): void
     {
         $this->expectException(OpenIdException::class);
-        $this->expectExceptionMessage('Could not load the key: Unable to decrypt the key');
+        $this->expectExceptionMessage('Could not load the key: "Unable to decrypt the key');
 
         $this->sut()->fromPkcs1Or8Key(self::TRADITIONAL_ENCRYPTED_KEY, $password);
     }
@@ -252,7 +254,7 @@ final class JwkDecoratorFactoryTest extends TestCase
             file_put_contents($path, self::TRADITIONAL_ENCRYPTED_KEY);
 
             $this->expectException(OpenIdException::class);
-            $this->expectExceptionMessage('Could not load the key: Unable to decrypt the key');
+            $this->expectExceptionMessage('Could not load the key: "Unable to decrypt the key');
 
             $this->sut()->fromPkcs1Or8KeyFile($path, $password);
         } finally {

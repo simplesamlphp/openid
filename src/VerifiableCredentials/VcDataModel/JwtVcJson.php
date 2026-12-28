@@ -10,6 +10,7 @@ use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\CredentialFormatIdentifiersEnum;
 use SimpleSAML\OpenID\Exceptions\VcDataModelException;
 use SimpleSAML\OpenID\Jws\ParsedJws;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel\Claims\TypeClaimValue;
 use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel\Claims\VcAtContextClaimValue;
 use SimpleSAML\OpenID\VerifiableCredentials\VcDataModel\Claims\VcClaimValue;
@@ -257,7 +258,7 @@ class JwtVcJson extends ParsedJws implements VerifiableCredentialInterface
                 return $this->helpers->dateTime()->fromTimestamp($nbf);
             } catch (Exception $e) {
                 throw new VcDataModelException(
-                    'Error parsing Not Before claim: ' . $e->getMessage(),
+                    'Error parsing Not Before claim: ' . ValueFormatter::formatMessage($e),
                     $e->getCode(),
                     $e,
                 );
@@ -274,7 +275,7 @@ class JwtVcJson extends ParsedJws implements VerifiableCredentialInterface
             $issuanceDate = $this->helpers->dateTime()->fromXsDateTime($issuanceDate);
         } catch (Exception $exception) {
             throw new VcDataModelException(
-                'Error parsing VC Issuance Date claim: ' . $exception->getMessage(),
+                'Error parsing VC Issuance Date claim: ' . ValueFormatter::formatMessage($exception),
                 $exception->getCode(),
                 $exception,
             );
@@ -346,7 +347,7 @@ class JwtVcJson extends ParsedJws implements VerifiableCredentialInterface
                 return $this->helpers->dateTime()->fromTimestamp($exp);
             } catch (Exception $e) {
                 throw new VcDataModelException(
-                    'Error parsing Expiration Time date claim: ' . $e->getMessage(),
+                    'Error parsing Expiration Time date claim: ' . ValueFormatter::formatMessage($e),
                     $e->getCode(),
                     $e,
                 );
@@ -365,7 +366,7 @@ class JwtVcJson extends ParsedJws implements VerifiableCredentialInterface
                 $expirationDate = $this->helpers->dateTime()->fromXsDateTime($expirationDate);
             } catch (Exception $exception) {
                 throw new VcDataModelException(
-                    'Error parsing VC Expiration Date claim: ' . $exception->getMessage(),
+                    'Error parsing VC Expiration Date claim: ' . ValueFormatter::formatMessage($exception),
                     $exception->getCode(),
                     $exception,
                 );

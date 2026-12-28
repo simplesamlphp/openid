@@ -27,10 +27,12 @@ use SimpleSAML\OpenID\Jwks\Factories\SignedJwksFactory;
 use SimpleSAML\OpenID\Jwks\JwksDecorator;
 use SimpleSAML\OpenID\Jwks\JwksFetcher;
 use SimpleSAML\OpenID\Jwks\SignedJwks;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\ValueAbstracts\JwksClaim;
 
 #[CoversClass(JwksFetcher::class)]
 #[UsesClass(CacheDecorator::class)]
+#[UsesClass(ValueFormatter::class)]
 final class JwksFetcherTest extends TestCase
 {
     protected MockObject $httpClientDecoratorMock;

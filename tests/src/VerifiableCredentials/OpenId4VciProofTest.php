@@ -19,11 +19,13 @@ use SimpleSAML\OpenID\Jwks\Factories\JwksDecoratorFactory;
 use SimpleSAML\OpenID\Jws\JwsDecorator;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\VerifiableCredentials\OpenId4VciProof;
 
 #[\PHPUnit\Framework\Attributes\CoversClass(OpenId4VciProof::class)]
 #[UsesClass(SignatureAlgorithmEnum::class)]
 #[UsesClass(Helpers\Jwk::class)]
+#[UsesClass(ValueFormatter::class)]
 final class OpenId4VciProofTest extends TestCase
 {
     /**

@@ -129,7 +129,9 @@ class TrustMarkValidator
                 $additionallyValidTrustMarkStatues,
             );
         } catch (Throwable $throwable) {
-            $this->logger?->debug('Not looking for a Trust Mark in the cache: ' . $throwable->getMessage());
+            $this->logger?->debug(
+                'Not looking for a Trust Mark in the cache: ' . ValueFormatter::formatMessage($throwable),
+            );
 
             return false;
         }
@@ -324,7 +326,7 @@ class TrustMarkValidator
                         $idx,
                         ValueFormatter::format($leafEntityConfiguration->getIssuer()),
                         ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
-                        $exception->getMessage(),
+                        ValueFormatter::formatMessage($exception),
                     ),
                 );
                 continue;
@@ -641,7 +643,7 @@ class TrustMarkValidator
                     ValueFormatter::format($leafEntityConfiguration->getIssuer()),
                     ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
                     $cacheTtl,
-                    $exception->getMessage(),
+                    ValueFormatter::formatMessage($exception),
                 ));
             }
         }
@@ -793,7 +795,7 @@ class TrustMarkValidator
                 'Error resolving Trust Chain for Issuer %s using Trust Anchor %s. Error was: %s',
                 ValueFormatter::format($trustMark->getIssuer()),
                 ValueFormatter::format($trustAnchorEntityConfiguration->getIssuer()),
-                $throwable->getMessage(),
+                ValueFormatter::formatMessage($throwable),
             );
 
             $this->logger?->error($error);
@@ -830,7 +832,7 @@ class TrustMarkValidator
         } catch (Throwable $throwable) {
             $error = sprintf(
                 'Trust Mark signature validation failed with error: %s',
-                $throwable->getMessage(),
+                ValueFormatter::formatMessage($throwable),
             );
             $this->logger?->error(
                 $error,
@@ -926,7 +928,7 @@ class TrustMarkValidator
         } catch (Throwable $throwable) {
             $error = sprintf(
                 'Trust Mark Delegation signature validation failed with error: %s',
-                $throwable->getMessage(),
+                ValueFormatter::formatMessage($throwable),
             );
             $this->logger?->error(
                 $error,
@@ -1168,7 +1170,10 @@ class TrustMarkValidator
                 throw new TrustMarkStatusException('it is about another Trust Mark');
             }
         } catch (Throwable $throwable) {
-            $message = sprintf('Trust Mark Status response is not valid: %s.', rtrim($throwable->getMessage(), '.'));
+            $message = sprintf(
+                'Trust Mark Status response is not valid: %s.',
+                rtrim(ValueFormatter::formatMessage($throwable), '.'),
+            );
             $this->logger?->error($message);
 
             throw new TrustMarkStatusException($message, (int)$throwable->getCode(), $throwable);

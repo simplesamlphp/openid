@@ -8,6 +8,7 @@ use SimpleSAML\OpenID\Codebooks\HttpMethodsEnum;
 use SimpleSAML\OpenID\Exceptions\DestinationPolicyException;
 use SimpleSAML\OpenID\Exceptions\FetchException;
 use SimpleSAML\OpenID\Utils\ArtifactFetcher;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * @see \SimpleSAML\Test\OpenID\RequestObject\RequestUriFetcherTest
@@ -53,7 +54,7 @@ class RequestUriFetcher
             }
 
             throw new FetchException(
-                'Failed to fetch request_uri from network: ' . $throwable->getMessage(),
+                'Failed to fetch request_uri from network: ' . ValueFormatter::formatMessage($throwable),
                 (int)$throwable->getCode(),
                 $throwable,
             );

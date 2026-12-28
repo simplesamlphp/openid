@@ -10,6 +10,7 @@ use Psr\Http\Message\UriInterface;
 use Psr\Log\LoggerInterface;
 use SimpleSAML\OpenID\Codebooks\AddressPinningModeEnum;
 use SimpleSAML\OpenID\Exceptions\DestinationPolicyException;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * Where this deployment is willing to send outbound requests.
@@ -215,7 +216,7 @@ class DestinationPolicy
             throw new DestinationPolicyException(
                 sprintf(
                     'Outbound request to host %s refused: the host could not be resolved to any address.',
-                    $host,
+                    ValueFormatter::format($host),
                 ),
             );
         }
@@ -253,8 +254,8 @@ class DestinationPolicy
         }
 
         $reason = ($address === $host) ?
-        sprintf('host %s is not a public address', $host) :
-        sprintf('host %s resolves to %s, which is not a public address', $host, $address);
+        sprintf('host %s is not a public address', ValueFormatter::format($host)) :
+        sprintf('host %s resolves to %s, which is not a public address', ValueFormatter::format($host), $address);
 
         throw new DestinationPolicyException(
             sprintf(
@@ -279,8 +280,8 @@ class DestinationPolicy
 
         throw new DestinationPolicyException(
             sprintf(
-                'Outbound request refused: scheme "%s" is not among the allowed schemes (%s).',
-                $scheme,
+                'Outbound request refused: scheme %s is not among the allowed schemes (%s).',
+                ValueFormatter::format($scheme),
                 implode(', ', $this->allowedSchemes),
             ),
         );
@@ -321,7 +322,10 @@ class DestinationPolicy
         // say, or anything else the brackets were used to smuggle) is refused instead of going to DNS.
         if (str_starts_with($uri->getHost(), '[') && !$this->addressValidator->isAddress($host)) {
             throw new DestinationPolicyException(
-                sprintf('Outbound request refused: "%s" is not a valid address literal.', $uri->getHost()),
+                sprintf(
+                    'Outbound request refused: %s is not a valid address literal.',
+                    ValueFormatter::format($uri->getHost()),
+                ),
             );
         }
 
@@ -380,7 +384,7 @@ class DestinationPolicy
         } catch (InvalidArgumentException $invalidArgumentException) {
             throw new DestinationPolicyException(
                 'Outbound request refused: the destination is not a usable URI. Error was: ' .
-                $invalidArgumentException->getMessage(),
+                ValueFormatter::format($invalidArgumentException->getMessage()),
                 $invalidArgumentException->getCode(),
                 $invalidArgumentException,
             );

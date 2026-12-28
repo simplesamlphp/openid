@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\Utils;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
@@ -17,8 +18,10 @@ use SimpleSAML\OpenID\Exceptions\DestinationPolicyException;
 use SimpleSAML\OpenID\Exceptions\FetchException;
 use SimpleSAML\OpenID\Exceptions\HttpException;
 use SimpleSAML\OpenID\Utils\ArtifactFetcher;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(ArtifactFetcher::class)]
+#[UsesClass(ValueFormatter::class)]
 final class ArtifactFetcherTest extends TestCase
 {
     protected MockObject $httpClientDecoratorMock;
@@ -307,10 +310,11 @@ final class ArtifactFetcherTest extends TestCase
         $this->expectException(FetchException::class);
         $this->expectExceptionMessage('HTTP');
 
+        // The URI on one line, since another party can have chosen it.
         $this->loggerMock->expects($this->once())->method('error')
-            ->with($this->stringContains('error'));
+            ->with('Error sending HTTP request to "https://example.org/a\nb". Error was: "Error"');
 
-        $this->sut()->fromNetwork('uri');
+        $this->sut()->fromNetwork("https://example.org/a\nb");
     }
 
 

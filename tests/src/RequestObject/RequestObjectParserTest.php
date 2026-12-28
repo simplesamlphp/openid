@@ -19,9 +19,11 @@ use SimpleSAML\OpenID\RequestObject\RequestObjectBag;
 use SimpleSAML\OpenID\RequestObject\RequestObjectFactories;
 use SimpleSAML\OpenID\RequestObject\RequestObjectParser;
 use SimpleSAML\OpenID\RequestObject\RequestUriFetcher;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(RequestObjectParser::class)]
 #[UsesClass(RequestObjectBag::class)]
+#[UsesClass(ValueFormatter::class)]
 final class RequestObjectParserTest extends TestCase
 {
     /** @var \PHPUnit\Framework\MockObject\MockObject&\SimpleSAML\OpenID\RequestObject\RequestObjectFactories */

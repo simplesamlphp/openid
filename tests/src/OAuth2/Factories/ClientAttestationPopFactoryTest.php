@@ -436,7 +436,7 @@ final class ClientAttestationPopFactoryTest extends TestCase
         $this->expectException(ClientAttestationException::class);
         $this->expectExceptionMessage(
             'Could not verify the Client Attestation PoP with the Client Instance Key: ' .
-            'Could not verify JWS signature: The algorithm "ES384" is not supported.',
+            'Could not verify JWS signature: "The algorithm \"ES384\" is not supported."',
         );
 
         $pop->verifyWithClientAttestation($clientAttestation);

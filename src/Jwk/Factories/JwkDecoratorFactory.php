@@ -8,6 +8,7 @@ use Jose\Component\Core\JWK;
 use Jose\Component\KeyManagement\JWKFactory;
 use SimpleSAML\OpenID\Exceptions\OpenIdException;
 use SimpleSAML\OpenID\Jwk\JwkDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Throwable;
 
 /**
@@ -176,7 +177,7 @@ class JwkDecoratorFactory
         try {
             return $load();
         } catch (Throwable $throwable) {
-            $reason = $throwable->getMessage();
+            $reason = ValueFormatter::formatMessage($throwable);
         } finally {
             restore_error_handler();
         }

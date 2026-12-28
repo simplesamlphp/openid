@@ -6,6 +6,7 @@ namespace SimpleSAML\OpenID\Did;
 
 use SimpleSAML\OpenID\Exceptions\DidException;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * Decoding of multibase / multicodec encoded public keys into JWK format.
@@ -375,7 +376,7 @@ class MultibaseKeyDecoder
             return $jwk;
         } catch (\JsonException $jsonException) {
             throw new DidException(
-                'Failed to parse JWK JSON: ' . $jsonException->getMessage(),
+                'Failed to parse JWK JSON: ' . ValueFormatter::formatMessage($jsonException),
                 $jsonException->getCode(),
                 $jsonException,
             );
@@ -416,7 +417,11 @@ class MultibaseKeyDecoder
         } catch (DidException $didException) {
             throw $didException;
         } catch (\Exception $exception) {
-            throw new DidException('Error processing multibase key: ' . $exception->getMessage(), 0, $exception);
+            throw new DidException(
+                'Error processing multibase key: ' . ValueFormatter::formatMessage($exception),
+                0,
+                $exception,
+            );
         }
     }
 

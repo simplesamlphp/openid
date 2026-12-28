@@ -240,7 +240,8 @@ class TrustChainResolver
             $this->validateStart($entityId, $trustAnchorIds);
         } catch (Throwable $throwable) {
             $this->logger?->error(
-                'Error validating configuration chain fetch start condition: ' . $throwable->getMessage(),
+                'Error validating configuration chain fetch start condition: ' .
+                ValueFormatter::formatMessage($throwable),
                 $debugStartInfo,
             );
             return $configurationChains;
@@ -284,7 +285,8 @@ class TrustChainResolver
             $this->enforceStatement($entityConfig, $entityId, $entityId);
         } catch (Throwable $throwable) {
             $this->logger?->error(
-                'Unable to fetch entity configuration statement, error was: ' . $throwable->getMessage(),
+                'Unable to fetch entity configuration statement, error was: ' .
+                ValueFormatter::formatMessage($throwable),
                 $debugStartInfo,
             );
 
@@ -353,7 +355,7 @@ class TrustChainResolver
             throw $trustChainResolutionBudgetException;
         } catch (Throwable $throwable) {
             $this->logger?->error(
-                'Unable to handle entity authority hints, error was: ' . $throwable->getMessage(),
+                'Unable to handle entity authority hints, error was: ' . ValueFormatter::formatMessage($throwable),
                 $debugStartInfo,
             );
         }
@@ -415,7 +417,7 @@ class TrustChainResolver
                 throw $trustChainResolutionBudgetException;
             } catch (Throwable $exception) {
                 $this->logger?->warning(
-                    'Error while trying to get trust chains from cache: ' . $exception->getMessage(),
+                    'Error while trying to get trust chains from cache: ' . ValueFormatter::formatMessage($exception),
                     $debugCacheQueryInfo,
                 );
                 continue;
@@ -515,7 +517,7 @@ class TrustChainResolver
                     $this->logger?->error(
                         sprintf(
                             'Error resolving trust chain from configuration chain, skipping. Error was: %s',
-                            $exception->getMessage(),
+                            ValueFormatter::formatMessage($exception),
                         ),
                         $debugConfigChainResolveInfo,
                     );
@@ -552,7 +554,7 @@ class TrustChainResolver
         try {
             $trustChainBag = $this->trustChainBagFactory->build(...$resolvedChains);
         } catch (Throwable $throwable) {
-            $message = 'Error building Trust Chain Bag: ' . $throwable->getMessage();
+            $message = 'Error building Trust Chain Bag: ' . ValueFormatter::formatMessage($throwable);
             $this->logger?->error($message, $debugStartInfo);
             throw new TrustChainException($message, $throwable->getCode(), $throwable);
         }
@@ -823,7 +825,7 @@ class TrustChainResolver
             }
         } catch (Throwable $throwable) {
             $this->logger?->warning(
-                'Error while trying to cache trust chains: ' . $throwable->getMessage(),
+                'Error while trying to cache trust chains: ' . ValueFormatter::formatMessage($throwable),
                 ['entityId' => $entityId, 'trustAnchorId' => $trustAnchorId],
             );
         }

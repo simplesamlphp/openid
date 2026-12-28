@@ -6,6 +6,7 @@ namespace SimpleSAML\Test\OpenID\Network;
 
 use GuzzleHttp\Psr7\Uri;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -19,6 +20,7 @@ use SimpleSAML\OpenID\Network\AddressValidator;
 use SimpleSAML\OpenID\Network\DestinationGuardMiddleware;
 use SimpleSAML\OpenID\Network\DestinationPolicy;
 use SimpleSAML\OpenID\Network\ValidatedDestination;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(DestinationPolicy::class)]
 #[UsesClass(AddressValidator::class)]
@@ -26,6 +28,7 @@ use SimpleSAML\OpenID\Network\ValidatedDestination;
 #[UsesClass(AddressPinner::class)]
 #[UsesClass(DestinationGuardMiddleware::class)]
 #[UsesClass(ValidatedDestination::class)]
+#[UsesClass(ValueFormatter::class)]
 final class DestinationPolicyTest extends TestCase
 {
     /**
@@ -159,7 +162,7 @@ final class DestinationPolicyTest extends TestCase
         $this->addressResolverMock->expects($this->never())->method('resolve');
 
         $this->expectException(DestinationPolicyException::class);
-        $this->expectExceptionMessage('host 127.0.0.1 is not a public address');
+        $this->expectExceptionMessage('host "127.0.0.1" is not a public address');
 
         $this->sut()->validateUri('https://127.0.0.1/jwks');
     }
@@ -168,7 +171,7 @@ final class DestinationPolicyTest extends TestCase
     public function testRefusesALiteralIpv6LoopbackHost(): void
     {
         $this->expectException(DestinationPolicyException::class);
-        $this->expectExceptionMessage('host ::1 is not a public address');
+        $this->expectExceptionMessage('host "::1" is not a public address');
 
         $this->sut()->validateUri('https://[::1]/jwks');
     }
@@ -224,9 +227,35 @@ final class DestinationPolicyTest extends TestCase
     public function testRefusesAMalformedUri(): void
     {
         $this->expectException(DestinationPolicyException::class);
-        $this->expectExceptionMessage('not a usable URI');
+        $this->expectExceptionMessage('not a usable URI. Error was: "');
 
         $this->sut()->validateUri('https://example.org:99999/jwks');
+    }
+
+
+    /**
+     * @param list<string> $addresses
+     */
+    #[DataProvider('hostProvider')]
+    public function testWritesTheHostIntoItsMessagesOnOneLine(string $host, array $addresses, string $expected): void
+    {
+        $this->stubResolution($addresses);
+
+        $this->expectException(DestinationPolicyException::class);
+        $this->expectExceptionMessage($expected);
+
+        $this->sut()->validateUri($this->uriStub($host));
+    }
+
+
+    /**
+     * @return \Iterator<string, array{string, list<string>, string}>
+     */
+    public static function hostProvider(): \Iterator
+    {
+        yield 'unresolvable' => ["a\nb", [], 'Outbound request to host "a\nb" refused'];
+        yield 'resolves inward' => ["a\nb", ['127.0.0.1'], 'host "a\nb" resolves to 127.0.0.1'];
+        yield 'in brackets' => ["[a\nb]", [], 'Outbound request refused: "[a\nb]" is not a valid address literal.'];
     }
 
 

@@ -15,6 +15,7 @@ use SimpleSAML\OpenID\Did\Factories\DidDocumentFactory;
 use SimpleSAML\OpenID\Exceptions\DidException;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Network\DestinationPolicy;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Throwable;
 
 /**
@@ -481,7 +482,7 @@ class DidWebResolver extends AbstractDidResolver
             return $this->httpClientDecorator->readResponseBodyAsString($response, $this->maxDocumentSizeBytes);
         } catch (Throwable $throwable) {
             $this->logger?->error(
-                'Could not retrieve did:web document: ' . $throwable->getMessage(),
+                'Could not retrieve did:web document: ' . ValueFormatter::formatMessage($throwable),
                 ['documentUrl' => $documentUrl],
             );
 
@@ -503,7 +504,7 @@ class DidWebResolver extends AbstractDidResolver
         } catch (JsonException $jsonException) {
             // The document body stays out of the log: it came from the network and can be anything.
             $this->logger?->error(
-                'Could not decode did:web document: ' . $jsonException->getMessage(),
+                'Could not decode did:web document: ' . ValueFormatter::formatMessage($jsonException),
                 ['did' => $did],
             );
 
@@ -651,7 +652,7 @@ class DidWebResolver extends AbstractDidResolver
             $value = $this->cacheDecorator?->get(null, self::CACHE_KEY_PREFIX, $element, $did);
         } catch (Throwable $throwable) {
             $this->logger?->error(
-                'Error reading did:web resolution cache: ' . $throwable->getMessage(),
+                'Error reading did:web resolution cache: ' . ValueFormatter::formatMessage($throwable),
                 ['did' => $did, 'element' => $element],
             );
 
@@ -672,7 +673,7 @@ class DidWebResolver extends AbstractDidResolver
             $this->cacheDecorator?->set($value, $ttl, self::CACHE_KEY_PREFIX, $element, $did);
         } catch (Throwable $throwable) {
             $this->logger?->error(
-                'Error writing did:web resolution cache: ' . $throwable->getMessage(),
+                'Error writing did:web resolution cache: ' . ValueFormatter::formatMessage($throwable),
                 ['did' => $did, 'element' => $element],
             );
         }

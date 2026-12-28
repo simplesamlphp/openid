@@ -9,6 +9,7 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Log\LoggerInterface;
 use SimpleSAML\OpenID\Codebooks\AddressPinningModeEnum;
 use SimpleSAML\OpenID\Exceptions\DestinationPolicyException;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * Applies a destination policy to every request a Guzzle client makes, and pins what it validated.
@@ -146,7 +147,7 @@ class DestinationGuardMiddleware
                     'Outbound request to host %s refused: the addresses it was validated against can not be ' .
                     'pinned to the connection, because %s, so the host would be resolved a second time. ' .
                     'Address pinning is required by configuration.',
-                    $destination->host,
+                    ValueFormatter::format($destination->host),
                     $unpinnableReason,
                 ),
             );

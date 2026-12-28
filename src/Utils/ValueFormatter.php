@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace SimpleSAML\OpenID\Utils;
 
+use SimpleSAML\OpenID\Exceptions\OpenIdException;
+use Throwable;
+
 /**
  * Writes a value into the message of an exception or a log entry. Many of the values this library refuses come from a
  * party it does not trust, so what they add to a message is one line of printable ASCII and of a bounded length,
@@ -34,6 +37,18 @@ final class ValueFormatter
         return strlen($output) > self::MAX_LENGTH ?
         substr($output, 0, self::MAX_LENGTH) . '...' :
         $output;
+    }
+
+
+    /**
+     * The message of an exception, to put into another message. One of this library's own is that already. Any other,
+     * of another package or of PHP, can repeat a value as it is, such as an algorithm which is not supported.
+     */
+    public static function formatMessage(Throwable $throwable): string
+    {
+        return $throwable instanceof OpenIdException ?
+        $throwable->getMessage() :
+        self::format($throwable->getMessage());
     }
 
 

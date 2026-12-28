@@ -6,6 +6,7 @@ namespace SimpleSAML\OpenID\Did;
 
 use SimpleSAML\OpenID\Exceptions\DidException;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * Utility class for resolving DID Key values to JWK format.
@@ -101,7 +102,11 @@ class DidKeyJwkResolver
             // It's good practice to re-throw with context, but avoid concatenating messages directly
             // if the original exception message might contain sensitive info or be too verbose.
             // Wrapping it is generally better.
-            throw new DidException('Error processing did:key: ' . $exception->getMessage(), 0, $exception);
+            throw new DidException(
+                'Error processing did:key: ' . ValueFormatter::formatMessage($exception),
+                0,
+                $exception,
+            );
         }
     }
 

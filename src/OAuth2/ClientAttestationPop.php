@@ -246,7 +246,7 @@ class ClientAttestationPop extends ParsedJws
         } catch (Throwable $throwable) {
             throw new ClientAttestationException(
                 'Could not verify the Client Attestation PoP with the Client Instance Key: ' .
-                $throwable->getMessage(),
+                ValueFormatter::formatMessage($throwable),
                 (int)$throwable->getCode(),
                 $throwable,
             );

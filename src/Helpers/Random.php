@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\OpenID\Helpers;
 
 use SimpleSAML\OpenID\Exceptions\OpenIdException;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Throwable;
 
 /**
@@ -35,7 +36,7 @@ class Random
                 $random = bin2hex(random_bytes($byteLength));
                 // @codeCoverageIgnoreStart
             } catch (Throwable $e) {
-                $errors[] = $e->getMessage();
+                $errors[] = ValueFormatter::formatMessage($e);
                 continue;
             }
 

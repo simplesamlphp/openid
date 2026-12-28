@@ -5,15 +5,21 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\Federation;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\EntityDiscoveryException;
 use SimpleSAML\OpenID\Federation\SubordinateListingFetcher;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Helpers\Url;
 use SimpleSAML\OpenID\Utils\ArtifactFetcher;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(SubordinateListingFetcher::class)]
+#[UsesClass(ValueFormatter::class)]
+#[UsesClass(Helpers::class)]
+#[UsesClass(Url::class)]
 final class SubordinateListingFetcherTest extends TestCase
 {
     protected MockObject&ArtifactFetcher $artifactFetcherMock;
@@ -162,6 +168,25 @@ final class SubordinateListingFetcherTest extends TestCase
         $this->expectExceptionMessage('JSON array');
 
         $this->sut()->fetch($uri);
+    }
+
+
+    public function testWritesTheUriIntoItsMessageOnOneLine(): void
+    {
+        $this->artifactFetcherMock->method('fromNetworkAsString')->willThrowException(new \Exception('Error'));
+        $loggerMock = $this->createMock(\Psr\Log\LoggerInterface::class);
+        $loggerMock->expects($this->once())->method('error')
+            ->with('Unable to fetch subordinate listing from "https://example.org/a\nb". Error: "Error"');
+        $sut = new SubordinateListingFetcher(
+            $this->artifactFetcherMock,
+            new Helpers(),
+            $this->maxCacheDurationMock,
+            $loggerMock,
+        );
+
+        $this->expectException(EntityDiscoveryException::class);
+
+        $sut->fetch("https://example.org/a\nb");
     }
 
 

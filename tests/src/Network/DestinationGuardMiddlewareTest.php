@@ -23,6 +23,7 @@ use SimpleSAML\OpenID\Network\AddressValidator;
 use SimpleSAML\OpenID\Network\DestinationGuardMiddleware;
 use SimpleSAML\OpenID\Network\DestinationPolicy;
 use SimpleSAML\OpenID\Network\ValidatedDestination;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(DestinationGuardMiddleware::class)]
 #[UsesClass(DestinationPolicy::class)]
@@ -30,6 +31,7 @@ use SimpleSAML\OpenID\Network\ValidatedDestination;
 #[UsesClass(AddressResolver::class)]
 #[UsesClass(AddressPinner::class)]
 #[UsesClass(ValidatedDestination::class)]
+#[UsesClass(ValueFormatter::class)]
 final class DestinationGuardMiddlewareTest extends TestCase
 {
     /**
@@ -319,7 +321,10 @@ final class DestinationGuardMiddlewareTest extends TestCase
         );
 
         $this->expectException(DestinationPolicyException::class);
-        $this->expectExceptionMessage('can not be pinned');
+        $this->expectExceptionMessage(
+            'Outbound request to host "first.example.org" refused: the addresses it was validated against can not be ' .
+            'pinned',
+        );
 
         $client->request('GET', 'https://first.example.org/start');
     }

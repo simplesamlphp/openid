@@ -13,6 +13,7 @@ use SimpleSAML\OpenID\Codebooks\HttpMethodsEnum;
 use SimpleSAML\OpenID\Exceptions\DestinationPolicyException;
 use SimpleSAML\OpenID\Exceptions\HttpException;
 use SimpleSAML\OpenID\Utils\SizeLimitedStream;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Throwable;
 
 /**
@@ -303,7 +304,7 @@ class HttpClientDecorator
                 throw new HttpException(
                     sprintf(
                         'Response body from %s exceeded the limit of %s bytes.',
-                        $uri,
+                        ValueFormatter::format($uri),
                         $maxSizeBytes,
                     ),
                     (int)$throwable->getCode(),
@@ -321,7 +322,7 @@ class HttpClientDecorator
         if ($response->getStatusCode() < 200 || $response->getStatusCode() > 299) {
             $message = sprintf(
                 'Unexpected HTTP response for URI %s. Status code: %s, reason: %s.',
-                $uri,
+                ValueFormatter::format($uri),
                 $response->getStatusCode(),
                 $this->escapeForMessage($response->getReasonPhrase()),
             );
@@ -365,13 +366,18 @@ class HttpClientDecorator
         if ($response instanceof ResponseInterface) {
             return sprintf(
                 'Unexpected HTTP response for URI %s. Status code: %s, reason: %s.',
-                $uri,
+                ValueFormatter::format($uri),
                 $response->getStatusCode(),
                 $this->escapeForMessage($response->getReasonPhrase()),
             );
         }
 
-        return sprintf('Error sending HTTP request to %s. Error was: %s', $uri, $throwable->getMessage());
+        // The message is not this library's, and can have the URI in it as it is.
+        return sprintf(
+            'Error sending HTTP request to %s. Error was: %s',
+            ValueFormatter::format($uri),
+            ValueFormatter::format($throwable->getMessage()),
+        );
     }
 
 
@@ -467,7 +473,7 @@ class HttpClientDecorator
             // A body that fails mid read (a reset or timed out connection) has to stay within the error
             // contract of this class, so that callers catching HttpException keep working.
             throw new HttpException(
-                'Error reading HTTP response body. Error was: ' . $throwable->getMessage(),
+                'Error reading HTTP response body. Error was: ' . ValueFormatter::formatMessage($throwable),
                 (int)$throwable->getCode(),
                 $throwable,
             );

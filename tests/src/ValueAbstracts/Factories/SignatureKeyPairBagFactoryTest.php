@@ -11,6 +11,7 @@ use SimpleSAML\OpenID\Algorithms\SignatureAlgorithmEnum;
 use SimpleSAML\OpenID\Exceptions\OpenIdException;
 use SimpleSAML\OpenID\Jwk;
 use SimpleSAML\OpenID\Jwk\Factories\JwkDecoratorFactory;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\ValueAbstracts\Factories\SignatureKeyPairBagFactory;
 use SimpleSAML\OpenID\ValueAbstracts\Factories\SignatureKeyPairFactory;
 use SimpleSAML\OpenID\ValueAbstracts\KeyPair;
@@ -28,6 +29,7 @@ use SimpleSAML\OpenID\ValueAbstracts\SignatureKeyPairConfigBag;
 #[UsesClass(KeyPairFilenameConfig::class)]
 #[UsesClass(JwkDecoratorFactory::class)]
 #[UsesClass(Jwk::class)]
+#[UsesClass(ValueFormatter::class)]
 final class SignatureKeyPairBagFactoryTest extends TestCase
 {
     public function testFromConfig(): void

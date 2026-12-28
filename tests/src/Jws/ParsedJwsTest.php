@@ -460,8 +460,9 @@ final class ParsedJwsTest extends TestCase
 
     public function testAVerifierWhichCanNotCheckTheSignatureIsAFailedVerification(): void
     {
-        // The JOSE library throws, rather than answering false, for an algorithm the verifier was not built with.
-        $cause = new \InvalidArgumentException('The algorithm "ES384" is not supported.');
+        // The JOSE library throws, rather than answering false, for an algorithm the verifier was not built with. It
+        // has the algorithm in its message as it is in the token.
+        $cause = new \InvalidArgumentException("The algorithm ES384\n is not supported.");
         $this->jwsVerifierDecoratorMock->expects($this->once())->method('verifyWithKeySet')
             ->willThrowException($cause);
 
@@ -470,7 +471,7 @@ final class ParsedJwsTest extends TestCase
             $this->fail('The signature was accepted.');
         } catch (JwsException $jwsException) {
             $this->assertSame(
-                'Could not verify JWS signature: The algorithm "ES384" is not supported.',
+                'Could not verify JWS signature: "The algorithm ES384\n is not supported."',
                 $jwsException->getMessage(),
             );
             $this->assertSame($cause, $jwsException->getPrevious());

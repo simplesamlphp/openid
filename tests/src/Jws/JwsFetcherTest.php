@@ -150,17 +150,21 @@ final class JwsFetcherTest extends TestCase
     public function testFetchFromNetworkThrowsForInvalidResponseStatusCode(): void
     {
         $this->artifactFetcherMock->expects($this->once())->method('fromNetwork')
-            ->with('uri');
+            ->with("https://example.org/a\nb");
 
         $this->responseMock->method('getStatusCode')->willReturn(500);
 
         $this->expectException(FetchException::class);
         $this->expectExceptionMessage('500');
 
+        // The URI on one line, since another party can have chosen it.
         $this->loggerMock->expects($this->once())->method('error')
-            ->with($this->stringContains('500'));
+            ->with($this->logicalAnd(
+                $this->stringContains('500'),
+                $this->stringEndsWith('URI "https://example.org/a\nb"'),
+            ));
 
-        $this->sut()->fromNetwork('uri');
+        $this->sut()->fromNetwork("https://example.org/a\nb");
     }
 
 
@@ -232,9 +236,9 @@ final class JwsFetcherTest extends TestCase
         $this->responseMock->method('getHeaderLine')->willReturn($contentType);
 
         $this->expectException(FetchException::class);
-        $this->expectExceptionMessage('application/jwt');
+        $this->expectExceptionMessage('application/jwt. URI "https://example.org/a\nb"');
 
-        $this->sutExpectingJwtContentType()->fromNetwork('uri');
+        $this->sutExpectingJwtContentType()->fromNetwork("https://example.org/a\nb");
     }
 
 

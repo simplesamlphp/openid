@@ -13,11 +13,13 @@ use SimpleSAML\OpenID\Did\MultibaseKeyDecoder;
 use SimpleSAML\OpenID\Exceptions\DidException;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Helpers\Base64Url;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(MultibaseKeyDecoder::class)]
 #[UsesClass(Helpers::class)]
 #[UsesClass(Helpers\Json::class)]
 #[UsesClass(Helpers\Base64Url::class)]
+#[UsesClass(ValueFormatter::class)]
 final class MultibaseKeyDecoderTest extends TestCase
 {
     private MockObject $helpersMock;
@@ -530,7 +532,7 @@ final class MultibaseKeyDecoderTest extends TestCase
             ->willThrowException(new \InvalidArgumentException('Test exception'));
 
         $this->expectException(DidException::class);
-        $this->expectExceptionMessage('Error processing multibase key: Test exception');
+        $this->expectExceptionMessage('Error processing multibase key: "Test exception"');
 
         $decoderMock->decodeToJwk('z123');
     }

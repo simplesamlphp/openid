@@ -29,6 +29,7 @@ use SimpleSAML\OpenID\Network\AddressResolver;
 use SimpleSAML\OpenID\Network\AddressValidator;
 use SimpleSAML\OpenID\Network\DestinationGuardMiddleware;
 use SimpleSAML\OpenID\Network\DestinationPolicy;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(Did::class)]
 #[UsesClass(Did\AbstractDidResolver::class)]
@@ -57,6 +58,7 @@ use SimpleSAML\OpenID\Network\DestinationPolicy;
 #[UsesClass(Helpers::class)]
 #[UsesClass(Helpers\Json::class)]
 #[UsesClass(Helpers\Base64Url::class)]
+#[UsesClass(ValueFormatter::class)]
 final class DidTest extends TestCase
 {
     /** A real Ed25519 did:key multibase value. */

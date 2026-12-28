@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Codebooks\JwtTypesEnum;
+use SimpleSAML\OpenID\Exceptions\JwsException;
 use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(ValueFormatter::class)]
@@ -95,6 +96,13 @@ final class ValueFormatterTest extends TestCase
         $value['self'] = &$value;
 
         $this->assertStringStartsWith('{"a":1,"self":{"a":1,"self":{', ValueFormatter::format($value));
+    }
+
+
+    public function testFormatsTheMessageOfAnExceptionWhichIsNotOfThisLibrary(): void
+    {
+        $this->assertSame('"a\nb"', ValueFormatter::formatMessage(new \ValueError("a\nb")));
+        $this->assertSame('No "a\nb".', ValueFormatter::formatMessage(new JwsException('No "a\nb".')));
     }
 
 

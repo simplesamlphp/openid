@@ -13,6 +13,7 @@ use SimpleSAML\OpenID\Did\DidJwkResolver;
 use SimpleSAML\OpenID\Did\PublicJwkValidator;
 use SimpleSAML\OpenID\Exceptions\DidException;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(DidJwkResolver::class)]
 #[UsesClass(Helpers::class)]
@@ -20,6 +21,7 @@ use SimpleSAML\OpenID\Helpers;
 #[UsesClass(Helpers\Json::class)]
 #[UsesClass(DidException::class)]
 #[UsesClass(PublicJwkValidator::class)]
+#[UsesClass(ValueFormatter::class)]
 final class DidJwkResolverTest extends TestCase
 {
     protected DidJwkResolver $resolver;

@@ -9,6 +9,7 @@ use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\EntityDiscoveryException;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Utils\ArtifactFetcher;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Throwable;
 
 /**
@@ -104,8 +105,8 @@ class SubordinateListingFetcher
         } catch (Throwable $throwable) {
             $message = sprintf(
                 'Unable to fetch subordinate listing from %s. Error: %s',
-                $uri,
-                $throwable->getMessage(),
+                ValueFormatter::format($uri),
+                ValueFormatter::formatMessage($throwable),
             );
             $this->logger?->error($message);
             throw new EntityDiscoveryException($message, (int)$throwable->getCode(), $throwable);

@@ -13,10 +13,12 @@ use SimpleSAML\OpenID\Did\AbstractDidResolver;
 use SimpleSAML\OpenID\Did\DidDocument;
 use SimpleSAML\OpenID\Did\DidUrl;
 use SimpleSAML\OpenID\Exceptions\DidException;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(AbstractDidResolver::class)]
 #[UsesClass(DidUrl::class)]
 #[UsesClass(DidDocument::class)]
+#[UsesClass(ValueFormatter::class)]
 final class AbstractDidResolverTest extends TestCase
 {
     protected function sut(string $methodName = 'example'): AbstractDidResolver

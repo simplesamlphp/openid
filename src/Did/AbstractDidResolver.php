@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\OpenID\Did;
 
 use SimpleSAML\OpenID\Exceptions\DidException;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * The two checks every DID method resolver makes before it does anything else: that the identifier names
@@ -54,7 +55,10 @@ abstract class AbstractDidResolver implements DidResolverInterface
 
         if ($didUrl->getMethod() !== $methodName) {
             throw new DidException(
-                sprintf('DID method "%s" is not one this resolver handles.', $didUrl->getMethod()),
+                sprintf(
+                    'DID method %s is not one this resolver handles.',
+                    ValueFormatter::format($didUrl->getMethod()),
+                ),
             );
         }
 

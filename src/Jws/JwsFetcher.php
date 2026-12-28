@@ -160,7 +160,7 @@ class JwsFetcher extends AbstractJwsFetcher
                 'Unexpected HTTP response for JWS fetch, status code: %s, reason: %s. URI %s',
                 $response->getStatusCode(),
                 ValueFormatter::format($response->getReasonPhrase()),
-                $uri,
+                ValueFormatter::format($uri),
             );
             $this->logger?->error($message);
             throw new FetchException($message);
@@ -177,7 +177,7 @@ class JwsFetcher extends AbstractJwsFetcher
                 'Unexpected content type in response for JWS fetch: %s, expected: %s. URI %s',
                 ValueFormatter::format($response->getHeaderLine(HttpHeadersEnum::ContentType->value)),
                 $expectedContentTypeHttpHeader,
-                $uri,
+                ValueFormatter::format($uri),
             );
             $this->logger?->error($message);
             throw new FetchException($message);

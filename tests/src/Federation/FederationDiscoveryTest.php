@@ -20,9 +20,11 @@ use SimpleSAML\OpenID\Federation\FederationDiscovery;
 use SimpleSAML\OpenID\Federation\SubordinateListingFetcher;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Utils\ArtifactFetcher;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(FederationDiscovery::class)]
 #[UsesClass(InMemoryEntityCollectionStore::class)]
+#[UsesClass(ValueFormatter::class)]
 final class FederationDiscoveryTest extends TestCase
 {
     protected MockObject&EntityStatementFetcher $entityStatementFetcherMock;
@@ -445,7 +447,8 @@ final class FederationDiscoveryTest extends TestCase
     public function testFetchFromCollectionEndpointFailure(): void
     {
         $endpointUri = 'https://example.org/collection';
-        $fullUri = 'https://example.org/collection';
+        // On one line in the message, since another party can have chosen it.
+        $fullUri = "https://example.org/a\nb";
 
         $urlHelper = $this->createMock(\SimpleSAML\OpenID\Helpers\Url::class);
         $urlHelper->method('withMultiValueParams')->willReturn($fullUri);
@@ -455,7 +458,7 @@ final class FederationDiscoveryTest extends TestCase
             ->willThrowException(new \Exception('Network error'));
 
         $this->expectException(EntityDiscoveryException::class);
-        $this->expectExceptionMessage('Unable to fetch entity collection');
+        $this->expectExceptionMessage('Unable to fetch entity collection from "https://example.org/a\nb". Error: ');
 
         $this->sut()->fetchFromCollectionEndpoint($endpointUri);
     }

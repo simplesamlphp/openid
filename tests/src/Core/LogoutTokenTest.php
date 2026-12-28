@@ -6,6 +6,7 @@ namespace SimpleSAML\Test\OpenID\Core;
 
 use Jose\Component\Signature\JWS;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Core\LogoutToken;
@@ -17,8 +18,10 @@ use SimpleSAML\OpenID\Jwks\Factories\JwksDecoratorFactory;
 use SimpleSAML\OpenID\Jws\JwsDecorator;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(LogoutToken::class)]
+#[UsesClass(ValueFormatter::class)]
 final class LogoutTokenTest extends TestCase
 {
     protected MockObject $jwsDecoratorMock;

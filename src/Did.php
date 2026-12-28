@@ -29,6 +29,7 @@ use SimpleSAML\OpenID\Factories\CacheDecoratorFactory;
 use SimpleSAML\OpenID\Factories\DateIntervalDecoratorFactory;
 use SimpleSAML\OpenID\Factories\HttpClientDecoratorFactory;
 use SimpleSAML\OpenID\Network\DestinationPolicy;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * Entry point for Decentralized Identifiers.
@@ -213,7 +214,7 @@ class Did
 
         if (!is_callable($didResolverBuilder)) {
             throw new DidException(
-                sprintf('DID method "%s" is not supported.', $didUrl->getMethod()),
+                sprintf('DID method %s is not supported.', ValueFormatter::format($didUrl->getMethod())),
             );
         }
 
@@ -225,9 +226,9 @@ class Did
         if ($didResolver->methodName() !== $didUrl->getMethod()) {
             throw new DidException(
                 sprintf(
-                    'DID method "%s" is registered to a resolver that handles "%s".',
-                    $didUrl->getMethod(),
-                    $didResolver->methodName(),
+                    'DID method %s is registered to a resolver that handles %s.',
+                    ValueFormatter::format($didUrl->getMethod()),
+                    ValueFormatter::format($didResolver->methodName()),
                 ),
             );
         }

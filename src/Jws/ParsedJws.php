@@ -140,7 +140,7 @@ class ParsedJws
             try {
                 call_user_func($call);
             } catch (Throwable $exception) {
-                $errors[] = sprintf('%s: %s', $exception::class, $exception->getMessage());
+                $errors[] = sprintf('%s: %s', $exception::class, ValueFormatter::formatMessage($exception));
             }
         }
 
@@ -499,7 +499,7 @@ class ParsedJws
             );
         } catch (Throwable $throwable) {
             throw new JwsException(
-                'Could not verify JWS signature: ' . $throwable->getMessage(),
+                'Could not verify JWS signature: ' . ValueFormatter::formatMessage($throwable),
                 (int)$throwable->getCode(),
                 $throwable,
             );
@@ -574,7 +574,8 @@ class ParsedJws
             );
         } catch (Throwable $throwable) {
             throw new JwsException(
-                'The key of the leaf certificate can not verify the token: ' . $throwable->getMessage(),
+                'The key of the leaf certificate can not verify the token: ' .
+                ValueFormatter::formatMessage($throwable),
                 (int)$throwable->getCode(),
                 $throwable,
             );

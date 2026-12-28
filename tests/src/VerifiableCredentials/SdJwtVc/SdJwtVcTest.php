@@ -25,6 +25,7 @@ use SimpleSAML\OpenID\SdJwt\DisclosureBag;
 use SimpleSAML\OpenID\SdJwt\Factories\DisclosureFactory;
 use SimpleSAML\OpenID\SdJwt\KbJwt;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\VerifiableCredentials\SdJwtVc\SdJwtVc;
 
 #[CoversClass(SdJwtVc::class)]
@@ -38,6 +39,7 @@ use SimpleSAML\OpenID\VerifiableCredentials\SdJwtVc\SdJwtVc;
 #[UsesClass(Helpers\Hash::class)]
 #[UsesClass(Helpers\Json::class)]
 #[UsesClass(Helpers\Type::class)]
+#[UsesClass(ValueFormatter::class)]
 final class SdJwtVcTest extends TestCase
 {
     protected MockObject $signatureMock;

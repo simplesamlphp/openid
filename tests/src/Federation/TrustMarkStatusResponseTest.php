@@ -20,9 +20,11 @@ use SimpleSAML\OpenID\Jws\JwsDecorator;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(TrustMarkStatusResponse::class)]
 #[UsesClass(ParsedJws::class)]
+#[UsesClass(ValueFormatter::class)]
 final class TrustMarkStatusResponseTest extends TestCase
 {
     protected MockObject $signatureMock;

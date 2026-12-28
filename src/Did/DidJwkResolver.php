@@ -8,6 +8,7 @@ use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Codebooks\PublicKeyUseEnum;
 use SimpleSAML\OpenID\Exceptions\DidException;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * Utility class for resolving DID JWK values to JWK format.
@@ -79,7 +80,11 @@ class DidJwkResolver
 
             return $jwk;
         } catch (\Exception $exception) {
-            throw new DidException('Error processing did:jwk: ' . $exception->getMessage(), 0, $exception);
+            throw new DidException(
+                'Error processing did:jwk: ' . ValueFormatter::formatMessage($exception),
+                0,
+                $exception,
+            );
         }
     }
 
@@ -139,7 +144,8 @@ class DidJwkResolver
             $jwk = $this->helpers->json()->decode($jsonJwk);
         } catch (\JsonException $jsonException) {
             throw new DidException(
-                'The JWK can not be read back from JSON as resolution reads it: ' . $jsonException->getMessage(),
+                'The JWK can not be read back from JSON as resolution reads it: ' .
+                ValueFormatter::formatMessage($jsonException),
                 0,
                 $jsonException,
             );

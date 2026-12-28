@@ -287,7 +287,7 @@ final class HttpClientDecoratorFactoryTest extends TestCase
         $decorator = $this->sut()->build();
 
         $this->expectException(DestinationPolicyException::class);
-        $this->expectExceptionMessage('host 127.0.0.1 is not a public address');
+        $this->expectExceptionMessage('host "127.0.0.1" is not a public address');
 
         $decorator->request(HttpMethodsEnum::GET, 'https://127.0.0.1/jwks');
     }

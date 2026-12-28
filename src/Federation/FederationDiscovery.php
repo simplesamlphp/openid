@@ -12,6 +12,7 @@ use SimpleSAML\OpenID\Federation\EntityCollection\EntityCollectionStoreInterface
 use SimpleSAML\OpenID\Federation\Factories\EntityCollectionFactory;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Utils\ArtifactFetcher;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Throwable;
 
 /**
@@ -237,7 +238,11 @@ class FederationDiscovery
 
             return $collection;
         } catch (Throwable $throwable) {
-            $message = sprintf('Unable to fetch entity collection from %s. Error: %s', $uri, $throwable->getMessage());
+            $message = sprintf(
+                'Unable to fetch entity collection from %s. Error: %s',
+                ValueFormatter::format($uri),
+                ValueFormatter::formatMessage($throwable),
+            );
             $this->logger?->error($message);
             throw new EntityDiscoveryException($message, (int)$throwable->getCode(), $throwable);
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\OpenID\RequestObject;
 
 use Psr\Log\LoggerInterface;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Throwable;
 
 /**
@@ -34,7 +35,7 @@ class RequestObjectParser
                     sprintf(
                         'Failed to parse request object using factory %s. Error was: %s. Skipping.',
                         $factory::class,
-                        $throwable->getMessage(),
+                        ValueFormatter::formatMessage($throwable),
                     ),
                 );
             }

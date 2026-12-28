@@ -19,9 +19,11 @@ use SimpleSAML\OpenID\Jws\JwsDecorator;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Jws\ParsedJws;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(ClientAssertion::class)]
 #[UsesClass(ParsedJws::class)]
+#[UsesClass(ValueFormatter::class)]
 final class ClientAssertionTest extends TestCase
 {
     protected MockObject $jwsDecoratorMock;

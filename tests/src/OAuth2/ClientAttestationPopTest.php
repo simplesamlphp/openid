@@ -810,7 +810,7 @@ final class ClientAttestationPopTest extends TestCase
 
         $this->expectException(ClientAttestationException::class);
         $this->expectExceptionMessage(
-            'Could not verify the Client Attestation PoP with the Client Instance Key: unusable key',
+            'Could not verify the Client Attestation PoP with the Client Instance Key: "unusable key"',
         );
 
         $sut->verifyWithClientAttestation($this->attestationStub());

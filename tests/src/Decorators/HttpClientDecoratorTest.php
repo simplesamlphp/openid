@@ -14,6 +14,7 @@ use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\Utils;
 use GuzzleHttp\RequestOptions;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -25,9 +26,11 @@ use SimpleSAML\OpenID\Decorators\HttpClientDecorator;
 use SimpleSAML\OpenID\Exceptions\DestinationPolicyException;
 use SimpleSAML\OpenID\Exceptions\HttpException;
 use SimpleSAML\OpenID\Utils\SizeLimitedStream;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(HttpClientDecorator::class)]
 #[UsesClass(SizeLimitedStream::class)]
+#[UsesClass(ValueFormatter::class)]
 final class HttpClientDecoratorTest extends TestCase
 {
     protected MockObject $clientMock;
@@ -226,6 +229,59 @@ final class HttpClientDecoratorTest extends TestCase
         $this->expectExceptionMessage('Error sending HTTP request');
 
         $this->sut()->request(HttpMethodsEnum::GET, 'https://example.com');
+    }
+
+
+    /**
+     * Another party can have chosen the URI, and one with a line break would look like another entry in a log. What
+     * the exception of the client says can have the URI in it as it is.
+     */
+    #[DataProvider('failureProvider')]
+    public function testWritesTheUriIntoItsMessagesOnOneLine(\Closure $client, string $expected): void
+    {
+        $this->clientMock->method('request')->willReturnCallback($client);
+
+        $this->expectException(HttpException::class);
+        $this->expectExceptionMessage($expected);
+
+        $this->sut(maxFetchSizeBytes: 10)->request(HttpMethodsEnum::GET, "https://example.com/a\nb");
+    }
+
+
+    /**
+     * @return \Iterator<string, array{\Closure, string}>
+     */
+    public static function failureProvider(): \Iterator
+    {
+        yield 'status' => [
+            static fn(): Response => new Response(404),
+            'Unexpected HTTP response for URI "https://example.com/a\nb". Status code: 404',
+        ];
+        yield 'status, as an exception' => [
+            static fn(): never => throw new ClientException(
+                'Client error',
+                new Request('GET', 'https://example.com'),
+                new Response(404),
+            ),
+            'Unexpected HTTP response for URI "https://example.com/a\nb". Status code: 404',
+        ];
+        yield 'size' => [
+            static function (string $method, string $uri, array $options): never {
+                try {
+                    $options[RequestOptions::SINK]->write(str_repeat('a', 11));
+                } catch (\OverflowException) {
+                    // The handlers swallow the sink failure and report a generic transfer error.
+                }
+
+                throw new \RuntimeException('Unable to write to stream');
+            },
+            'Response body from "https://example.com/a\nb" exceeded the limit of 10 bytes.',
+        ];
+        yield 'no response' => [
+            static fn(string $method, string $uri): never => throw new \RuntimeException('Unable to parse ' . $uri),
+            'Error sending HTTP request to "https://example.com/a\nb". ' .
+            'Error was: "Unable to parse https://example.com/a\nb"',
+        ];
     }
 
 

@@ -21,6 +21,7 @@ use SimpleSAML\OpenID\Did\ResolvedVerificationMethod;
 use SimpleSAML\OpenID\Did\VerificationMethod;
 use SimpleSAML\OpenID\Exceptions\DidException;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(DidJwkDocumentResolver::class)]
 #[UsesClass(AbstractDidResolver::class)]
@@ -37,6 +38,7 @@ use SimpleSAML\OpenID\Helpers;
 #[UsesClass(Helpers::class)]
 #[UsesClass(Helpers\Json::class)]
 #[UsesClass(Helpers\Base64Url::class)]
+#[UsesClass(ValueFormatter::class)]
 final class DidJwkDocumentResolverTest extends TestCase
 {
     private const JWK = [
