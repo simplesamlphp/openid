@@ -8,6 +8,38 @@ it moves.
 Purely additive API — a new class, a new optional argument with a default that
 preserves the old behaviour — is not listed here.
 
+## Unreleased
+
+### Private keys with a password
+
+A key pair whose private key is encrypted (`KeyPairConfigInterface`, for example
+`KeyPairFilenameConfig` with a `$privateKeyPassword`) can now be used: the key was
+loaded without its password, and refused.
+
+A key which `Jwk\Factories\JwkDecoratorFactory` can't load from
+`fromPkcs1Or8Key()`, `fromPkcs1Or8KeyFile()` or `fromPkcs12CertificateFile()` now
+throws the library's `OpenIdException`, where an exception of `web-token` came
+through. It has no previous exception, since the stack frames of that one can hold
+the key and its password. PHP warnings of the OpenSSL functions which convert a key no
+longer reach your error handler: the exception is what tells of the failure. The one for a
+file which can't be read still does, and the exception names the file. If your handler, or
+a stream wrapper, throws an exception of its own while the file is read, you get that one.
+An empty file is refused in the same way.
+
+A debugger which prints every exception, one that is caught included, shows the arguments
+of `web-token`'s stack frames, and with them the key and its password. Xdebug does with
+`xdebug.show_exception_trace`: leave it off where real keys are loaded.
+
+An encrypted key for which no password is given is tried with an empty one, on the
+command line too. OpenSSL used to ask for the password on the terminal there: if you
+relied on that, ask for it in your application, and pass it on.
+
+`ValueAbstracts\Factories\SignatureKeyPairFactory` now calls `fromPkcs1Or8Key()` of the
+`JwkDecoratorFactory` with the password of the configuration, `null` if there is none. If
+you override that method, mark the key and the password with `#[\SensitiveParameter]` there
+too: PHP doesn't take the attribute over from the parent, and without it a stack trace can
+show them.
+
 ## 0.16.0
 
 ### Disclosures a verifier would refuse

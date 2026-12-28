@@ -61,9 +61,18 @@ final class SignatureKeyPairFactoryTest extends TestCase
     {
         $keyPairConfigMock = $this->createMock(KeyPairConfigInterface::class);
         $keyPairConfigMock->method('getPublicKeyString')->willReturn('pub_key_string');
-        $keyPairConfigMock->method('getPrivateKeyString')->willReturn('priv_key_string');
         $keyPairConfigMock->method('getKeyId')->willReturn('provided_key_id');
-        $keyPairConfigMock->method('getPrivateKeyPassword')->willReturn('priv_password');
+        // Gets the password along with the key.
+        $password = null;
+        $keyPairConfigMock->expects($this->once())->method('getPrivateKeyString')
+            ->willReturnCallback(function () use (&$password): string {
+                $password = 'priv_password';
+                return 'priv_key_string';
+            });
+        $keyPairConfigMock->expects($this->once())->method('getPrivateKeyPassword')
+            ->willReturnCallback(function () use (&$password): ?string {
+                return $password;
+            });
 
         $signatureKeyPairConfig = new SignatureKeyPairConfig(
             SignatureAlgorithmEnum::RS256,
@@ -77,11 +86,11 @@ final class SignatureKeyPairFactoryTest extends TestCase
                 ?string $password,
                 array $additionalData,
             ): \PHPUnit\Framework\MockObject\MockObject|\PHPUnit\Framework\MockObject\Stub|null {
-                if ($key === 'pub_key_string') {
+                if ($key === 'pub_key_string' && $password === null) {
                     return $this->publicKeyJwkDecoratorMock;
                 }
 
-                if ($key === 'priv_key_string') {
+                if ($key === 'priv_key_string' && $password === 'priv_password') {
                     return $this->privateKeyJwkDecoratorMock;
                 }
 
@@ -124,7 +133,7 @@ final class SignatureKeyPairFactoryTest extends TestCase
                 ?string $password,
                 array $additionalData,
             ): \PHPUnit\Framework\MockObject\MockObject|\PHPUnit\Framework\MockObject\Stub|null {
-                if ($key === 'pub_key_string') {
+                if ($key === 'pub_key_string' && $password === null) {
                     return $this->publicKeyJwkDecoratorMock;
                 }
 

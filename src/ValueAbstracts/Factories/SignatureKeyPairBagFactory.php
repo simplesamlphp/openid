@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace SimpleSAML\OpenID\ValueAbstracts\Factories;
 
-use SimpleSAML\OpenID\ValueAbstracts\SignatureKeyPair;
 use SimpleSAML\OpenID\ValueAbstracts\SignatureKeyPairBag;
-use SimpleSAML\OpenID\ValueAbstracts\SignatureKeyPairConfig;
 use SimpleSAML\OpenID\ValueAbstracts\SignatureKeyPairConfigBag;
 
 /**
@@ -20,15 +18,20 @@ class SignatureKeyPairBagFactory
     }
 
 
-    public function fromConfig(SignatureKeyPairConfigBag $signatureKeyPairConfigBag): SignatureKeyPairBag
-    {
-        return new SignatureKeyPairBag(
-            ...array_map(
-                fn(
-                    SignatureKeyPairConfig $signatureKeyPairConfig,
-                ): SignatureKeyPair => $this->signatureKeyPairFactory->fromConfig($signatureKeyPairConfig),
-                $signatureKeyPairConfigBag->getAll(),
-            ),
-        );
+    /**
+     * @throws \SimpleSAML\OpenID\Exceptions\OpenIdException
+     */
+    public function fromConfig(
+        #[\SensitiveParameter]
+        SignatureKeyPairConfigBag $signatureKeyPairConfigBag,
+    ): SignatureKeyPairBag {
+        $signatureKeyPairs = [];
+
+        // Not array_map(), whose frame in a trace would have the configurations, and the passwords in them.
+        foreach ($signatureKeyPairConfigBag->getAll() as $signatureKeyPairConfig) {
+            $signatureKeyPairs[] = $this->signatureKeyPairFactory->fromConfig($signatureKeyPairConfig);
+        }
+
+        return new SignatureKeyPairBag(...$signatureKeyPairs);
     }
 }

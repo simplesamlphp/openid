@@ -23,7 +23,11 @@ class SignatureKeyPairFactory
     }
 
 
+    /**
+     * @throws \SimpleSAML\OpenID\Exceptions\OpenIdException
+     */
     public function fromConfig(
+        #[\SensitiveParameter]
         SignatureKeyPairConfig $signatureKeyPairConfig,
         HashAlgorithmsEnum $jwkThumbprintHashAlgo = HashAlgorithmsEnum::SHA_256,
     ): SignatureKeyPair {
@@ -40,15 +44,21 @@ class SignatureKeyPairFactory
 
         $publicKeyJwkDecorator->addAdditionalData(ClaimsEnum::Kid->value, $keyId);
 
+        // The password is read after the key, since an implementation can get both at once, and once only, since it can
+        // ask for it.
+        $privateKey = $signatureKeyPairConfig->getKeyPairConfig()->getPrivateKeyString();
+        $privateKeyPassword = $signatureKeyPairConfig->getKeyPairConfig()->getPrivateKeyPassword();
+
         return new SignatureKeyPair(
             $signatureKeyPairConfig->getSignatureAlgorithm(),
             new KeyPair(
                 $this->jwk->jwkDecoratorFactory()->fromPkcs1Or8Key(
-                    $signatureKeyPairConfig->getKeyPairConfig()->getPrivateKeyString(),
+                    $privateKey,
+                    $privateKeyPassword,
                 ),
                 $publicKeyJwkDecorator,
                 $keyId,
-                $signatureKeyPairConfig->getKeyPairConfig()->getPrivateKeyPassword(),
+                $privateKeyPassword,
             ),
         );
     }
