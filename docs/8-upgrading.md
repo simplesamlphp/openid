@@ -49,6 +49,25 @@ It used to be the output of `var_export()`, with line breaks, and grew far beyon
 size of a deeply nested value. If you compare messages, for example in tests, strings in
 them are now in double quotes.
 
+### Cache keys
+
+`CacheDecorator::keyFor()` joined the elements of a key with a hyphen, so two lists of
+elements could have the same key. It now takes the length of each element into account.
+`JwksFetcher` now keeps a signed JWKS (`signed_jwks_uri`) apart from a JWKS which was
+fetched from the same URI without a signature, and finds it with the keys it was verified
+with only. So `fromCache()` finds a JWKS nobody signed, and no longer one that
+`fromSignedJwksUri()` fetched. For the latter use `fromCacheOrSignedJwksUri()`, which
+fetches it if it isn't in the cache.
+
+Nothing an earlier release left in the cache is found any more, and is fetched or resolved
+again. If your application keeps something of its own through `CacheDecorator`, this is so
+for its entries too: what must not be forgotten, such as identifiers which may be used
+once only, is forgotten once, at the upgrade.
+
+While processes with this release and with an earlier one share a cache, neither finds
+what the other keeps there: an identifier one of them has seen is new to the other. Where
+that matters, don't let both serve requests at the same time.
+
 ## 0.16.0
 
 ### Disclosures a verifier would refuse

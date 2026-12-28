@@ -53,8 +53,16 @@ class CacheDecorator
     }
 
 
+    /**
+     * Each element goes in with its length, so that no two lists of elements have the same key: many of the elements
+     * are identifiers and URIs which the parties this library does not trust choose. Releases up to 0.16 joined them
+     * with a hyphen and used SHA-256, so with another hash function no key is one of an entry they left behind.
+     */
     public static function keyFor(string $element, string ...$elements): string
     {
-        return hash('sha256', implode('-', [$element, ...$elements]));
+        return hash('sha512/256', implode('', array_map(
+            static fn(string $element): string => strlen($element) . ':' . $element,
+            [$element, ...$elements],
+        )));
     }
 }

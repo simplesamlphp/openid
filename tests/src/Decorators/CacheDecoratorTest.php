@@ -63,4 +63,23 @@ final class CacheDecoratorTest extends TestCase
         $this->cacheMock->expects($this->once())->method('delete');
         $this->sut()->delete('key');
     }
+
+
+    public function testNoTwoListsOfElementsHaveTheSameKey(): void
+    {
+        $keys = [
+            CacheDecorator::keyFor('a-b', 'c'),
+            CacheDecorator::keyFor('a', 'b-c'),
+            CacheDecorator::keyFor('a', 'b', 'c'),
+            CacheDecorator::keyFor('a-b-c'),
+            CacheDecorator::keyFor('a', '1:b'),
+            CacheDecorator::keyFor('a1:1', 'b'),
+            CacheDecorator::keyFor('a', '', 'b'),
+            CacheDecorator::keyFor('a', 'b', ''),
+            CacheDecorator::keyFor('a', 'b'),
+        ];
+
+        $this->assertCount(9, array_unique($keys));
+        $this->assertSame(CacheDecorator::keyFor('a', 'b'), CacheDecorator::keyFor('a', 'b'));
+    }
 }
