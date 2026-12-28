@@ -37,6 +37,15 @@ class TrustMarkStatusResponseFetcher extends JwsFetcher
     }
 
 
+    /**
+     * It is asked for what the status is now.
+     */
+    protected function isCachedByDefault(): bool
+    {
+        return false;
+    }
+
+
     public function getExpectedContentTypeHttpHeader(): string
     {
         return ContentTypesEnum::ApplicationTrustMarkStatusResponseJwt->value;
@@ -91,7 +100,13 @@ class TrustMarkStatusResponseFetcher extends JwsFetcher
         bool $shouldCache = false,
         string ...$additionalCacheKeyElements,
     ): TrustMarkStatusResponse {
-        $trustMarkStatusResponse = parent::fromNetwork($uri, $httpMethodsEnum, $options, $shouldCache);
+        $trustMarkStatusResponse = parent::fromNetwork(
+            $uri,
+            $httpMethodsEnum,
+            $options,
+            $shouldCache,
+            ...$additionalCacheKeyElements,
+        );
 
         if ($trustMarkStatusResponse instanceof TrustMarkStatusResponse) {
             return $trustMarkStatusResponse;

@@ -308,6 +308,56 @@ If you implement `EntityCollectionStoreInterface` yourself:
 - Remove the collections an earlier release stored when you upgrade. They can have an
   entity with the metadata of another. The ones in the cache are not used.
 
+### Request Objects in Request Objects
+
+A `Core\RequestObject` or `Federation\RequestObject` with the claim `request` or
+`request_uri` is refused, as a `Jar\RequestObject` was already (OpenID Connect Core 1.0
+section 6.1, RFC 9101 section 4). So `RequestObjectParser` doesn't return such a token as
+any of them. The three classes extend the new `RequestObject\AbstractRequestObject`.
+
+### Fetched documents in the log
+
+`JwsFetcher`, with the fetchers which extend it, and `JwksFetcher` no longer write the
+documents they fetch to the log. How long one is, is up to the party it comes from. To see
+what `JwsFetcher` fetches while you debug, turn on `$logArtifacts` of `ArtifactFetcher`,
+which cuts it, and shows what goes to the cache or comes from it, also if there is no
+cache. What isn't meant to be cached, such as the response of a Trust Mark Status endpoint,
+is not in the log. The elements of a cache key after the URI are there only with
+`$logArtifacts` too, and a JWKS without keys is not in the message of the exception.
+
+### Additional cache key elements
+
+`fromNetwork()` of `EntityStatementFetcher`, `TrustMarkFetcher` and
+`TrustMarkStatusResponseFetcher` cache a token under the `$additionalCacheKeyElements`
+they are given. They ignored them. To read such a token, give the same elements to
+`fromCache()` or `fromCacheOrNetwork()`, which take them now in `JwsFetcher` and every
+class which extends it. If you override one of the two, add the parameter
+`string ...$additionalCacheKeyElements` to it.
+
+`fromCacheOrNetwork()` fetches what is not in the cache with a plain `GET`. If your request
+is another one, such as a `POST`, or has options of its own, call `fromCache()`, and then
+`fromNetwork()` with that request. `TrustMarkStatusResponseFetcher::fromNetwork()` caches
+the response only if you set `$shouldCache`.
+
+`fromCacheOrNetwork()` tells `fromNetwork()` whether to cache what it fetches. If you
+override `fromNetwork()` with another default for `$shouldCache`, override the new method
+`isCachedByDefault()` to return it.
+
+### Query parameters of an endpoint's URL
+
+`Helpers\Url::withParams()` and `withMultiValueParams()` leave the query a URL already has
+as it is. They renamed a parameter such as `a.b` to `a_b`, kept only the last of several
+with one name, and `withMultiValueParams()` ended in a `TypeError` for `a[b][c]=1`. The
+fetchers call endpoints of other entities with them.
+
+`withParams()` replaces each parameter of the URL by its name, and an array has one for each
+of its values, such as `filter[0]`. So a shorter array doesn't remove a `filter[1]` the URL
+has. To remove one, give it as `null`. Parameters are separated by `&` only, whatever
+`arg_separator.input` of PHP is set to.
+
+The protected method `prepareUri()` is gone, since the URL is not taken apart any more. If
+you override it, override `withParams()` and `withMultiValueParams()` instead.
+
 ## 0.16.0
 
 ### Disclosures a verifier would refuse

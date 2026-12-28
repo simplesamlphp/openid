@@ -6,14 +6,13 @@ namespace SimpleSAML\OpenID\Jar;
 
 use SimpleSAML\OpenID\Algorithms\SignatureAlgorithmEnum;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
-use SimpleSAML\OpenID\Codebooks\ParamsEnum;
 use SimpleSAML\OpenID\Exceptions\RequestObjectException;
-use SimpleSAML\OpenID\Jws\ParsedJws;
+use SimpleSAML\OpenID\RequestObject\AbstractRequestObject;
 
 /**
  * @see \SimpleSAML\Test\OpenID\Jar\RequestObjectTest
  */
-class RequestObject extends ParsedJws
+class RequestObject extends AbstractRequestObject
 {
     /**
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
@@ -49,22 +48,6 @@ class RequestObject extends ParsedJws
 
         if ($signatureAlgorithm === SignatureAlgorithmEnum::none) {
             throw new RequestObjectException('Algorithm header claim must not be "none".');
-        }
-    }
-
-
-    /**
-     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
-     * @throws \SimpleSAML\OpenID\Exceptions\RequestObjectException
-     */
-    protected function validateForbiddenRequestObjectParams(): void
-    {
-        foreach ([ParamsEnum::Request, ParamsEnum::RequestUri] as $param) {
-            if ($this->hasPayloadClaim($param->value)) {
-                throw new RequestObjectException(
-                    sprintf('Request Object must not contain %s.', $param->value),
-                );
-            }
         }
     }
 

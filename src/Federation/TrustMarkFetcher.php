@@ -77,15 +77,21 @@ class TrustMarkFetcher extends JwsFetcher
 
 
     /**
+     * @param string ...$additionalCacheKeyElements Additional string elements to be used as cache key.
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @throws \SimpleSAML\OpenID\Exceptions\FetchException
      */
-    public function fromCacheOrNetwork(string $uri, ?float $deadlineTimestamp = null): TrustMark
-    {
-        return $this->fromCache($uri) ?? $this->fromNetwork(
+    public function fromCacheOrNetwork(
+        string $uri,
+        ?float $deadlineTimestamp = null,
+        string ...$additionalCacheKeyElements,
+    ): TrustMark {
+        return $this->fromCache($uri, ...$additionalCacheKeyElements) ?? $this->fromNetwork(
             $uri,
             HttpMethodsEnum::GET,
             $this->timeoutCeilingOptions($deadlineTimestamp),
+            $this->isCachedByDefault(),
+            ...$additionalCacheKeyElements,
         );
     }
 
@@ -93,12 +99,13 @@ class TrustMarkFetcher extends JwsFetcher
     /**
      * Fetch Trust Mark from cache, if available. URI is used as cache key.
      *
+     * @param string ...$additionalCacheKeyElements Those it was cached with, see fromNetwork().
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @throws \SimpleSAML\OpenID\Exceptions\FetchException
      */
-    public function fromCache(string $uri): ?TrustMark
+    public function fromCache(string $uri, string ...$additionalCacheKeyElements): ?TrustMark
     {
-        $trustMark = parent::fromCache($uri);
+        $trustMark = parent::fromCache($uri, ...$additionalCacheKeyElements);
 
         if (is_null($trustMark)) {
             return null;
@@ -136,7 +143,13 @@ class TrustMarkFetcher extends JwsFetcher
         bool $shouldCache = true,
         string ...$additionalCacheKeyElements,
     ): TrustMark {
-        $trustMark = parent::fromNetwork($uri, $httpMethodsEnum, $options, $shouldCache);
+        $trustMark = parent::fromNetwork(
+            $uri,
+            $httpMethodsEnum,
+            $options,
+            $shouldCache,
+            ...$additionalCacheKeyElements,
+        );
 
         if ($trustMark instanceof TrustMark) {
             return $trustMark;

@@ -45,17 +45,32 @@ class JwsFetcher extends AbstractJwsFetcher
 
 
     /**
+     * Whether fromCacheOrNetwork() caches what it fetches.
+     */
+    protected function isCachedByDefault(): bool
+    {
+        return true;
+    }
+
+
+    /**
      * @param ?float $deadlineTimestamp Point in time the network fetch must not run past, if one is reached for.
      * Lets a caller holding a budget for a whole operation bound each request it is made of.
+     * @param string ...$additionalCacheKeyElements Additional string elements to be used as cache key.
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @throws \SimpleSAML\OpenID\Exceptions\FetchException
      */
-    public function fromCacheOrNetwork(string $uri, ?float $deadlineTimestamp = null): ParsedJws
-    {
-        return $this->fromCache($uri) ?? $this->fromNetwork(
+    public function fromCacheOrNetwork(
+        string $uri,
+        ?float $deadlineTimestamp = null,
+        string ...$additionalCacheKeyElements,
+    ): ParsedJws {
+        return $this->fromCache($uri, ...$additionalCacheKeyElements) ?? $this->fromNetwork(
             $uri,
             HttpMethodsEnum::GET,
             $this->timeoutCeilingOptions($deadlineTimestamp),
+            $this->isCachedByDefault(),
+            ...$additionalCacheKeyElements,
         );
     }
 
@@ -90,16 +105,17 @@ class JwsFetcher extends AbstractJwsFetcher
     /**
      * Fetch JWS from cache, if available. URI is used as cache key.
      *
+     * @param string ...$additionalCacheKeyElements Those it was cached with, see fromNetwork().
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      */
-    public function fromCache(string $uri): ?ParsedJws
+    public function fromCache(string $uri, string ...$additionalCacheKeyElements): ?ParsedJws
     {
         $this->logger?->debug(
             'Trying to get JWS token from cache.',
             ['uri' => $uri],
         );
 
-        $jws = $this->artifactFetcher->fromCacheAsString($uri);
+        $jws = $this->artifactFetcher->fromCacheAsString($uri, ...$additionalCacheKeyElements);
 
         if (!is_string($jws)) {
             $this->logger?->debug('JWS token not found in cache.', ['uri' => $uri]);
@@ -167,17 +183,17 @@ class JwsFetcher extends AbstractJwsFetcher
         }
 
         $token = $this->artifactFetcher->readResponseBodyAsString($response);
-        $this->logger?->debug('Successful HTTP response for JWS fetch.', ['uri' => $uri, 'token' => $token]);
+        $this->logger?->debug('Successful HTTP response for JWS fetch.', ['uri' => $uri]);
         $this->logger?->debug('Proceeding to JWS instance building.');
 
         $jwsInstance = $this->buildJwsInstance($token);
-        $this->logger?->debug('JWS instance built.', ['uri' => $uri, 'token' => $token]);
+        $this->logger?->debug('JWS instance built.', ['uri' => $uri]);
 
         if ($shouldCache) {
             $this->cacheJws($jwsInstance, $token, $uri, ...$additionalCacheKeyElements);
         }
 
-        $this->logger?->debug('Returning built JWS instance.', ['uri' => $uri, 'token' => $token]);
+        $this->logger?->debug('Returning built JWS instance.', ['uri' => $uri]);
 
         return $jwsInstance;
     }
@@ -190,7 +206,7 @@ class JwsFetcher extends AbstractJwsFetcher
      */
     protected function cacheJws(ParsedJws $jws, string $token, string $uri, string ...$additionalCacheKeyElements): void
     {
-        $this->logger?->debug('Saving JWS token to cache.', ['uri' => $uri, 'token' => $token]);
+        $this->logger?->debug('Saving JWS token to cache.', ['uri' => $uri]);
         $cacheTtl = is_int($expirationTime = $jws->getExpirationTime()) ?
         $this->maxCacheDuration->lowestInSecondsComparedToExpirationTime($expirationTime) :
         $this->maxCacheDuration->getInSeconds();

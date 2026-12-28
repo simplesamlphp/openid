@@ -194,6 +194,20 @@ final class StatusListTokenFetcherTest extends TestCase
     }
 
 
+    public function testReadsAndCachesUnderTheAdditionalKeyElements(): void
+    {
+        $this->maxCacheDurationMock->method('getInSeconds')->willReturn(21600);
+        $this->artifactFetcherMock->expects($this->exactly(2))->method('fromCacheAsString')
+            ->with(self::URI, 'first', 'second')
+            ->willReturn(null, 'token');
+        $this->artifactFetcherMock->expects($this->once())->method('cacheIt')
+            ->with('token', 21600, self::URI, 'first', 'second');
+
+        $this->sut()->fromCacheOrNetwork(self::URI, null, 'first', 'second');
+        $this->assertSame($this->statusListTokenMock, $this->sut()->fromCache(self::URI, 'first', 'second'));
+    }
+
+
     public function testCanCacheAVerifiedToken(): void
     {
         $this->statusListTokenMock->method('getExpirationTime')->willReturn(null);

@@ -197,15 +197,21 @@ class EntityStatementFetcher extends JwsFetcher
 
     /**
      * @param ?float $deadlineTimestamp Point in time the network fetch must not run past, if one is reached for.
+     * @param string ...$additionalCacheKeyElements Additional string elements to be used as cache key.
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @throws \SimpleSAML\OpenID\Exceptions\FetchException
      */
-    public function fromCacheOrNetwork(string $uri, ?float $deadlineTimestamp = null): EntityStatement
-    {
-        return $this->fromCache($uri) ?? $this->fromNetwork(
+    public function fromCacheOrNetwork(
+        string $uri,
+        ?float $deadlineTimestamp = null,
+        string ...$additionalCacheKeyElements,
+    ): EntityStatement {
+        return $this->fromCache($uri, ...$additionalCacheKeyElements) ?? $this->fromNetwork(
             $uri,
             HttpMethodsEnum::GET,
             $this->timeoutCeilingOptions($deadlineTimestamp),
+            $this->isCachedByDefault(),
+            ...$additionalCacheKeyElements,
         );
     }
 
@@ -213,12 +219,13 @@ class EntityStatementFetcher extends JwsFetcher
     /**
      * Fetch entity statement from cache, if available. URI is used as cache key.
      *
+     * @param string ...$additionalCacheKeyElements Those it was cached with, see fromNetwork().
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @throws \SimpleSAML\OpenID\Exceptions\FetchException
      */
-    public function fromCache(string $uri): ?EntityStatement
+    public function fromCache(string $uri, string ...$additionalCacheKeyElements): ?EntityStatement
     {
-        $entityStatement = parent::fromCache($uri);
+        $entityStatement = parent::fromCache($uri, ...$additionalCacheKeyElements);
 
         if (is_null($entityStatement)) {
             return null;
@@ -256,7 +263,13 @@ class EntityStatementFetcher extends JwsFetcher
         bool $shouldCache = true,
         string ...$additionalCacheKeyElements,
     ): EntityStatement {
-        $entityStatement = parent::fromNetwork($uri, $httpMethodsEnum, $options, $shouldCache);
+        $entityStatement = parent::fromNetwork(
+            $uri,
+            $httpMethodsEnum,
+            $options,
+            $shouldCache,
+            ...$additionalCacheKeyElements,
+        );
 
         if ($entityStatement instanceof \SimpleSAML\OpenID\Federation\EntityStatement) {
             return $entityStatement;

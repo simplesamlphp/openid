@@ -22,11 +22,14 @@ use SimpleSAML\OpenID\Jws\JwsDecorator;
 use SimpleSAML\OpenID\Jws\JwsDecoratorBuilder;
 use SimpleSAML\OpenID\Jws\JwsVerifierDecorator;
 use SimpleSAML\OpenID\Jws\ParsedJws;
+use SimpleSAML\OpenID\RequestObject\AbstractRequestObject;
 use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 
 #[CoversClass(RequestObjectFactory::class)]
 #[UsesClass(ParsedJwsFactory::class)]
 #[UsesClass(ParsedJws::class)]
+#[UsesClass(RequestObject::class)]
+#[UsesClass(AbstractRequestObject::class)]
 final class RequestObjectFactoryTest extends TestCase
 {
     protected MockObject $signatureMock;

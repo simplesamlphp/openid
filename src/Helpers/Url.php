@@ -225,7 +225,10 @@ class Url
 
 
     /**
-     * Add (new) params to URL while preserving existing ones (if any).
+     * The URL with the parameters in its query. One the URL has under the same name is replaced; the others, and the
+     * rest of the URL, stay as they are. An array is one parameter for each of its values, and each has a name of its
+     * own, such as "filter[mode]".
+     *
      * @param array<string,mixed> $params
      */
     public function withParams(string $url, array $params): string
@@ -234,81 +237,80 @@ class Url
             return $url;
         }
 
-        $parsedUri = parse_url($url);
+        // A parameter of null, or of an empty array, is not in the query, and still replaces the one the URL has.
+        $named = http_build_query($this->withEmptyStringsForNull($params), '', '&');
+        $names = [
+            ...array_map(strval(...), array_keys($params)),
+            ...($named === '' ? [] : array_map($this->nameOfPair(...), explode('&', $named))),
+        ];
 
-        $queryParams = [];
-        if (isset($parsedUri['query'])) {
-            parse_str($parsedUri['query'], $queryParams);
-        }
-
-        $queryParams = array_merge($queryParams, $params);
-        $newQueryString = http_build_query($queryParams);
-
-        return $this->prepareUri($parsedUri, $newQueryString);
+        return $this->withQuery($url, http_build_query($params, '', '&'), $names);
     }
 
 
     /**
-     * Build a URL with repeated (multi-value) query parameters.
-     * Array values are serialized as repeated keys: ?key=a&key=b
+     * @param mixed[] $values
+     * @return mixed[]
+     */
+    protected function withEmptyStringsForNull(array $values): array
+    {
+        return array_map(
+            fn(mixed $value): mixed => is_array($value) ? $this->withEmptyStringsForNull($value) : $value ?? '',
+            $values,
+        );
+    }
+
+
+    /**
+     * The URL with the parameters added to its query, an array as one parameter per value: ?key=a&key=b. What the URL
+     * has, stays as it is.
      *
      * @param array<string, array<string>|string|int|float> $params
      */
     public function withMultiValueParams(string $url, array $params): string
     {
-        if ($params === []) {
-            return $url;
-        }
+        $pairs = [];
 
-        $parsedUri = parse_url($url);
-
-        $queryParams = [];
-        if (isset($parsedUri['query'])) {
-            parse_str($parsedUri['query'], $queryParams);
-        }
-
-        $queryElements = [];
-        // Preserve existing query params
-        foreach ($queryParams as $key => $value) {
-            $strKey = (string)$key;
-            if (is_array($value)) {
-                foreach ($value as $subValue) {
-                    /** @var string $subValue */
-                    $queryElements[] = urlencode($strKey) . '=' . urlencode($subValue);
-                }
-            } else {
-                /** @var string $value */
-                $queryElements[] = urlencode($strKey) . '=' . urlencode($value);
+        foreach ($params as $name => $values) {
+            foreach (is_array($values) ? $values : [$values] as $value) {
+                $pairs[] = urlencode((string)$name) . '=' . urlencode((string)$value);
             }
         }
 
-        // Add new multi-value params
-        foreach ($params as $key => $value) {
-            if (is_array($value)) {
-                foreach ($value as $subValue) {
-                    $queryElements[] = urlencode($key) . '=' . urlencode((string)$subValue);
-                }
-            } else {
-                $queryElements[] = urlencode($key) . '=' . urlencode((string)$value);
-            }
-        }
+        return $pairs === [] ? $url : $this->withQuery($url, implode('&', $pairs));
+    }
 
-        $newQueryString = implode('&', $queryElements);
 
-        return $this->prepareUri($parsedUri, $newQueryString);
+    protected function nameOfPair(string $pair): string
+    {
+        return urldecode(explode('=', $pair, 2)[0]);
     }
 
 
     /**
-     * @param array<string|int> $parsedUri
+     * The query the URL has is not read into an array and written again: parse_str() renames parameters ("a.b" to
+     * "a_b"), keeps the last of several with one name only, and reads brackets in a name as an array.
+     *
+     * @param list<string> $replacedNames The names of the parameters which are left out of the query the URL has.
      */
-    protected function prepareUri(false|array|int|string|null $parsedUri, string $newQueryString): string
+    protected function withQuery(string $url, string $query, array $replacedNames = []): string
     {
-        return (isset($parsedUri['scheme']) ? $parsedUri['scheme'] . '://' : '') .
-        ($parsedUri['host'] ?? '') .
-        (isset($parsedUri['port']) ? ':' . $parsedUri['port'] : '') .
-        ($parsedUri['path'] ?? '') .
-        '?' . $newQueryString .
-        (isset($parsedUri['fragment']) ? '#' . $parsedUri['fragment'] : '');
+        // The query starts at the first "?" before the first "#" (RFC 3986 sections 3.4 and 3.5).
+        $fragmentOffset = strcspn($url, '#');
+        $queryOffset = strcspn($url, '?', 0, $fragmentOffset);
+
+        $pairs = array_filter(
+            explode('&', substr($url, $queryOffset + 1, max(0, $fragmentOffset - $queryOffset - 1))),
+            fn(string $pair): bool => $pair !== '' &&
+            !in_array($this->nameOfPair($pair), $replacedNames, true),
+        );
+
+        if ($query !== '') {
+            $pairs[] = $query;
+        }
+
+        return substr($url, 0, $queryOffset) .
+        ($pairs === [] ? '' : '?' . implode('&', $pairs)) .
+        substr($url, $fragmentOffset);
     }
 }

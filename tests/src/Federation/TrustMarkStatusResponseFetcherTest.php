@@ -11,11 +11,13 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LoggerInterface;
 use SimpleSAML\OpenID\Codebooks\ContentTypesEnum;
+use SimpleSAML\OpenID\Codebooks\HttpMethodsEnum;
 use SimpleSAML\OpenID\Codebooks\WellKnownEnum;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\EntityStatementException;
 use SimpleSAML\OpenID\Federation\EntityStatement;
 use SimpleSAML\OpenID\Federation\Factories\TrustMarkStatusResponseFactory;
+use SimpleSAML\OpenID\Federation\TrustMarkStatusResponse;
 use SimpleSAML\OpenID\Federation\TrustMarkStatusResponseFetcher;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Jws\AbstractJwsFetcher;
@@ -140,5 +142,31 @@ final class TrustMarkStatusResponseFetcherTest extends TestCase
             $this->createStub(\SimpleSAML\OpenID\Federation\TrustMark::class),
             $this->entityStatementMock,
         );
+    }
+
+
+    public function testDoesNotCacheWhatItFetchesUnlessItIsAskedTo(): void
+    {
+        $this->artifactFetcherMock->expects($this->never())->method('cacheIt');
+        $this->responseMock->method('getStatusCode')->willReturn(200);
+        $this->responseMock->method('getHeaderLine')
+            ->willReturn(ContentTypesEnum::ApplicationTrustMarkStatusResponseJwt->value);
+        $trustMarkStatusResponse = $this->createStub(TrustMarkStatusResponse::class);
+        $this->trustMarkStatusResponseFactoryMock->method('fromToken')->willReturn($trustMarkStatusResponse);
+
+        $this->assertSame($trustMarkStatusResponse, $this->sut()->fromCacheOrNetwork('uri', null, 'element'));
+    }
+
+
+    public function testCachesWhatItFetchesUnderTheAdditionalKeyElements(): void
+    {
+        $this->responseMock->method('getStatusCode')->willReturn(200);
+        $this->responseMock->method('getHeaderLine')
+            ->willReturn(ContentTypesEnum::ApplicationTrustMarkStatusResponseJwt->value);
+        $this->artifactFetcherMock->method('readResponseBodyAsString')->willReturn('token');
+        $this->artifactFetcherMock->expects($this->once())->method('cacheIt')
+            ->with('token', $this->anything(), 'uri', 'first', 'second');
+
+        $this->sut()->fromNetwork('uri', HttpMethodsEnum::GET, [], true, 'first', 'second');
     }
 }

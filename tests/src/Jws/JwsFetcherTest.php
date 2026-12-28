@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamInterface;
 use Psr\Log\LoggerInterface;
+use SimpleSAML\OpenID\Codebooks\HttpMethodsEnum;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\FetchException;
 use SimpleSAML\OpenID\Helpers;
@@ -97,6 +98,30 @@ final class JwsFetcherTest extends TestCase
             ->with('token');
 
         $this->assertInstanceOf(ParsedJws::class, $this->sut()->fromCache('uri'));
+    }
+
+
+    public function testReadsFromTheCacheWithTheAdditionalKeyElements(): void
+    {
+        $this->artifactFetcherMock->expects($this->exactly(2))->method('fromCacheAsString')
+            ->with('uri', 'first', 'second')
+            ->willReturn('token');
+        $this->artifactFetcherMock->expects($this->never())->method('fromNetwork');
+
+        $this->assertInstanceOf(ParsedJws::class, $this->sut()->fromCache('uri', 'first', 'second'));
+        $this->assertInstanceOf(ParsedJws::class, $this->sut()->fromCacheOrNetwork('uri', null, 'first', 'second'));
+    }
+
+
+    public function testCachesWhatItDoesNotFindUnderTheAdditionalKeyElements(): void
+    {
+        $this->responseMock->method('getStatusCode')->willReturn(200);
+        $this->artifactFetcherMock->method('fromNetwork')->willReturn($this->responseMock);
+        $this->artifactFetcherMock->method('readResponseBodyAsString')->willReturn('token');
+        $this->artifactFetcherMock->expects($this->once())->method('cacheIt')
+            ->with('token', $this->anything(), 'uri', 'first');
+
+        $this->sut()->fromCacheOrNetwork('uri', null, 'first');
     }
 
 
@@ -224,6 +249,25 @@ final class JwsFetcherTest extends TestCase
                 return 'application/jwt';
             }
         };
+    }
+
+
+    /**
+     * The party it is fetched from decides how long it is. ArtifactFetcher logs it if it is told to.
+     */
+    public function testDoesNotLogWhatItFetches(): void
+    {
+        $this->responseMock->method('getStatusCode')->willReturn(200);
+        $this->artifactFetcherMock->method('readResponseBodyAsString')->willReturn('the-token');
+        $this->artifactFetcherMock->expects($this->once())->method('cacheIt')
+            ->with('the-token', $this->anything(), 'uri', 'element');
+        $this->loggerMock->expects($this->atLeastOnce())->method('debug')->willReturnCallback(
+            function (string $message, array $context): void {
+                $this->assertStringNotContainsString('the-token', $message . json_encode($context));
+            },
+        );
+
+        $this->sut()->fromNetwork('uri', HttpMethodsEnum::GET, [], true, 'element');
     }
 
 

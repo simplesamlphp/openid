@@ -76,6 +76,29 @@ final class ArtifactFetcherTest extends TestCase
     }
 
 
+    /**
+     * The one after the URI can be a whole artifact.
+     */
+    public function testWhatHoldsForArtifactsHoldsForTheElementsOfTheKey(): void
+    {
+        $this->cacheDecoratorMock->method('get')->willReturn(null);
+        $logged = [];
+        $this->loggerMock->method('debug')->willReturnCallback(
+            static function (string $message, array $context) use (&$logged): void {
+                $logged[] = $context;
+            },
+        );
+
+        $this->sut()->fromCacheAsString('uri', 'the whole token');
+        $this->sut(logArtifacts: true, maxLoggedArtifactLength: 9)->fromCacheAsString('uri', 'the whole token');
+
+        $this->assertSame([
+            ['keyElement' => 'uri', 'keyElements' => '1 more'],
+            ['keyElement' => 'uri', 'keyElements' => ['the whole']],
+        ], $logged);
+    }
+
+
     public function testLogsTheArtifactWhenAskedTo(): void
     {
         $this->cacheDecoratorMock->method('get')->willReturn('the artifact body');

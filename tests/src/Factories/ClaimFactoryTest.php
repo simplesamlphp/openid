@@ -112,6 +112,22 @@ final class ClaimFactoryTest extends TestCase
     }
 
 
+    public function testDoesNotShowAKeyWhichIsNoJwks(): void
+    {
+        try {
+            $this->sut()->buildJwks(['kty' => 'oct', 'k' => 'secret']);
+            $this->fail('A key was taken for a JWKS.');
+        } catch (JwksException $jwksException) {
+            $this->assertStringNotContainsString('secret', $jwksException->getMessage());
+        }
+
+        $this->expectException(JwksException::class);
+        $this->expectExceptionMessage('Invalid JWKS key format: string.');
+
+        $this->sut()->buildJwks(['keys' => ['secret']]);
+    }
+
+
     public function testBuildJwksThrowsIfNoJwkKey(): void
     {
         $this->expectException(JwksException::class);

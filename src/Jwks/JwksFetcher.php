@@ -52,10 +52,7 @@ class JwksFetcher
             $jwks = $this->helpers->json()->decode($jwksJson);
         } catch (\JsonException $jsonException) {
             $message = 'Error trying to decode JWKS JSON document: ' . $jsonException->getMessage();
-            $this->logger?->error(
-                $message,
-                ['jwksJson' => $jwksJson],
-            );
+            $this->logger?->error($message);
             throw new JwksException($message, $jsonException->getCode(), $jsonException);
         }
 
@@ -91,7 +88,7 @@ class JwksFetcher
 
         $this->logger?->debug(
             'JWKS JSON found in cache, trying to decode it.',
-            ['uri' => $uri, 'jwksJson' => $jwksJson],
+            ['uri' => $uri],
         );
 
         try {
@@ -99,12 +96,12 @@ class JwksFetcher
         } catch (JwksException $jwksException) {
             $this->logger?->error(
                 'Error trying to decode JWKS JSON: ' . $jwksException->getMessage(),
-                ['uri' => $uri, 'jwksJson' => $jwksJson],
+                ['uri' => $uri],
             );
             return null;
         }
 
-        $this->logger?->debug('JWKS JSON decoded, proceeding to instance building.', ['uri' => $uri, 'jwks' => $jwks]);
+        $this->logger?->debug('JWKS JSON decoded, proceeding to instance building.', ['uri' => $uri]);
 
         return $this->jwksDecoratorFactory->fromKeySetData($jwks);
     }
@@ -137,7 +134,7 @@ class JwksFetcher
 
         $this->logger?->info(
             'Successful HTTP response for JWKS URI fetch, trying to decode it.',
-            ['uri' => $uri, 'jwksJson' => $jwksJson],
+            ['uri' => $uri],
         );
 
         try {
@@ -145,12 +142,12 @@ class JwksFetcher
         } catch (JwksException $jwksException) {
             $this->logger?->error(
                 'Error trying to decode JWKS document: ' . $jwksException->getMessage(),
-                ['uri' => $uri, 'jwksJson' => $jwksJson],
+                ['uri' => $uri],
             );
             return null;
         }
 
-        $this->logger?->debug('JWKS JSON decoded, saving it to cache.', ['uri' => $uri, 'jwks' => $jwks]);
+        $this->logger?->debug('JWKS JSON decoded, saving it to cache.', ['uri' => $uri]);
 
         try {
             $this->cacheDecorator?->set(
@@ -159,15 +156,15 @@ class JwksFetcher
                 self::CACHE_KEY_PREFIX,
                 $uri,
             );
-            $this->logger?->debug('JWKS JSON saved to cache.', ['uri' => $uri, 'jwks' => $jwks]);
+            $this->logger?->debug('JWKS JSON saved to cache.', ['uri' => $uri]);
         } catch (Throwable $throwable) {
             $this->logger?->error(
                 'Error setting JWKS JSON to cache: ' . $throwable->getMessage(),
-                ['uri' => $uri, 'jwksJson' => $jwksJson],
+                ['uri' => $uri],
             );
         }
 
-        $this->logger?->debug('Proceeding to instance building.', ['uri' => $uri, 'jwks' => $jwks]);
+        $this->logger?->debug('Proceeding to instance building.', ['uri' => $uri]);
 
         return $this->jwksDecoratorFactory->fromKeySetData($jwks);
     }
@@ -270,17 +267,17 @@ class JwksFetcher
             return null;
         }
 
-        $this->logger?->info('Successful HTTP response for Signed JWKS fetch.', ['uri' => $uri, 'token' => $token]);
+        $this->logger?->info('Successful HTTP response for Signed JWKS fetch.', ['uri' => $uri]);
         $this->logger?->debug('Proceeding to Signed JWKS instance building.');
 
         $signedJwks = $this->signedJwksFactory->fromToken($token);
         $this->logger?->debug(
             'Signed JWKS instance built. Trying to verify signature.',
-            ['uri' => $uri, 'token' => $token],
+            ['uri' => $uri],
         );
 
         $signedJwks->verifyWithKeySet($federationJwks);
-        $this->logger?->debug('Signed JWKS signature verified.', ['uri' => $uri, 'token' => $token]);
+        $this->logger?->debug('Signed JWKS signature verified.', ['uri' => $uri]);
 
         // One which can not be used is not cached.
         $jwksDecorator = $this->jwksDecoratorFactory->fromKeySetData($signedJwks->jsonSerialize());

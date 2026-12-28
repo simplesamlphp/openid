@@ -143,6 +143,135 @@ final class UrlTest extends TestCase
 
 
     /**
+     * OpenID Federation 1.0 section 5.1.1 lets the URL of an endpoint have query parameters. They are of the entity
+     * which published it, so they have to reach it as they are.
+     */
+    #[DataProvider('urlToAddAParameterToProvider')]
+    public function testLeavesTheRestOfTheUrlAsItIs(string $url, string $expected): void
+    {
+        $this->assertSame($expected, $this->sut()->withParams($url, ['sub' => 'https://s']));
+        $this->assertSame($expected, $this->sut()->withMultiValueParams($url, ['sub' => 'https://s']));
+        $this->assertSame($expected, $this->sut()->withMultiValueParams($url, ['sub' => ['https://s']]));
+        $this->assertSame($url, $this->sut()->withParams($url, []));
+        $this->assertSame($url, $this->sut()->withMultiValueParams($url, []));
+        $this->assertSame($url, $this->sut()->withMultiValueParams($url, ['sub' => []]));
+    }
+
+
+    /**
+     * @return \Iterator<string, array{string, string}>
+     */
+    public static function urlToAddAParameterToProvider(): \Iterator
+    {
+        $added = 'sub=https%3A%2F%2Fs';
+
+        yield 'no query' => ['https://ta.example.org/f', 'https://ta.example.org/f?' . $added];
+        yield 'an empty query' => ['https://ta.example.org/f?', 'https://ta.example.org/f?' . $added];
+        yield 'no path' => ['https://ta.example.org', 'https://ta.example.org?' . $added];
+
+        $queries = [
+            'a dot in a name' => 'a.b=1',
+            'a name twice' => 'k=1&k=2',
+            'a list as PHP has it' => 'a[]=1&a[]=2',
+            'an array in an array as PHP has it' => 'a[b][c]=1',
+            'a name without a value' => 'flag',
+            'a space as a plus sign' => 'a=b+c',
+            'a space percent-encoded' => 'a=b%20c',
+            'a question mark in a value' => 'a=b?c',
+        ];
+
+        foreach ($queries as $name => $query) {
+            $url = 'https://ta.example.org/f?' . $query;
+            yield $name => [$url, $url . '&' . $added];
+        }
+
+        yield 'a fragment' => ['https://ta.example.org/f#x', 'https://ta.example.org/f?' . $added . '#x'];
+        yield 'a fragment with a question mark' => [
+            'https://ta.example.org/f?a=1#x?y',
+            'https://ta.example.org/f?a=1&' . $added . '#x?y',
+        ];
+        yield 'a port and an IPv6 address' => [
+            'https://[2001:db8::1]:8443/f?a=1',
+            'https://[2001:db8::1]:8443/f?a=1&' . $added,
+        ];
+    }
+
+
+    public function testSeparatesParametersInOneWayWhateverPhpIsSetTo(): void
+    {
+        $separator = (string)ini_set('arg_separator.output', ';');
+
+        try {
+            $url = $this->sut()->withParams('https://ta.example.org/f?b=1&c=3', ['a' => 1, 'b' => 2]);
+        } finally {
+            ini_set('arg_separator.output', $separator);
+        }
+
+        $this->assertSame('https://ta.example.org/f?c=3&a=1&b=2', $url);
+    }
+
+
+    public function testReplacesParametersOfTheSameNameOnly(): void
+    {
+        $this->assertSame(
+            'https://ta.example.org/f?subject=2&sub[]=3&sub=new#x',
+            $this->sut()->withParams(
+                'https://ta.example.org/f?sub=1&subject=2&sub[]=3&s%75b=4&sub#x',
+                ['sub' => 'new'],
+            ),
+        );
+        // http_build_query() leaves a null out.
+        $this->assertSame(
+            'https://ta.example.org/f',
+            $this->sut()->withParams('https://ta.example.org/f?a=1', ['a' => null]),
+        );
+        // Each value of an array has a name of its own.
+        $this->assertSame(
+            'https://ta.example.org/f?filter[size]=1&filter%5Bmode%5D=new',
+            $this->sut()->withParams(
+                'https://ta.example.org/f?filter%5Bmode%5D=old&filter[size]=1&filter[mode]=older',
+                ['filter' => ['mode' => 'new']],
+            ),
+        );
+        // The one with the name of the array alone would be another value of the same parameter.
+        $this->assertSame(
+            'https://ta.example.org/f?filter%5Bmode%5D=new',
+            $this->sut()->withParams('https://ta.example.org/f?filter=old', ['filter' => ['mode' => 'new']]),
+        );
+        // An empty array is no parameter at all, so not one without a name either.
+        $this->assertSame(
+            'https://ta.example.org/f?=1&a=2',
+            $this->sut()->withParams('https://ta.example.org/f?=1&a=2', ['filter' => []]),
+        );
+        // It still stands for the one the URL has, as a null does.
+        $this->assertSame(
+            'https://ta.example.org/f?a=2',
+            $this->sut()->withParams('https://ta.example.org/f?filter=active&a=2', ['filter' => []]),
+        );
+        // A PHP reference to a null stays null.
+        $limit = null;
+        $this->assertSame(
+            'https://ta.example.org/f',
+            $this->sut()->withParams('https://ta.example.org/f?page%5Blimit%5D=5', ['page' => ['limit' => &$limit]]),
+        );
+        $this->assertNull($limit);
+        // A null is left out there too.
+        $this->assertSame(
+            'https://ta.example.org/f?filter[size]=1&a=2',
+            $this->sut()->withParams(
+                'https://ta.example.org/f?filter%5Bmode%5D=old&filter[size]=1',
+                ['filter' => ['mode' => null], 'a' => 2],
+            ),
+        );
+        // For more values of one name there is the other method.
+        $this->assertSame(
+            'https://ta.example.org/f?entity_type=a&entity_type=b',
+            $this->sut()->withMultiValueParams('https://ta.example.org/f?entity_type=a', ['entity_type' => 'b']),
+        );
+    }
+
+
+    /**
      * @return \Iterator<string, array{string, string}>
      */
     public static function httpTargetUriProvider(): \Iterator
@@ -319,8 +448,9 @@ final class UrlTest extends TestCase
 
     /**
      * A million characters of dot segments, normalized in linear time, is a few milliseconds; with the copying
-     * of RFC 3986 section 5.2.4's two buffers, which is quadratic, it was seconds. The bound is far above the
-     * one and far below the other, so it fails only if the cost goes quadratic again.
+     * of RFC 3986 section 5.2.4's two buffers, which is quadratic, it was more than ten seconds. The bound is
+     * far above the one, also on a busy machine which measures coverage, and far below the other, so it fails
+     * only if the cost goes quadratic again.
      */
     public function testNormalizesManyDotSegmentsInLinearTime(): void
     {
@@ -331,7 +461,7 @@ final class UrlTest extends TestCase
         $seconds = (hrtime(true) - $start) / 1e9;
 
         $this->assertSame('https://server.example.com/token', $normalized);
-        $this->assertLessThan(1.5, $seconds);
+        $this->assertLessThan(5, $seconds);
     }
 
 

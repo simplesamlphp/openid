@@ -6,13 +6,13 @@ namespace SimpleSAML\OpenID\Federation;
 
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Exceptions\RequestObjectException;
-use SimpleSAML\OpenID\Jws\ParsedJws;
+use SimpleSAML\OpenID\RequestObject\AbstractRequestObject;
 use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * @see \SimpleSAML\Test\OpenID\Federation\RequestObjectTest
  */
-class RequestObject extends ParsedJws
+class RequestObject extends AbstractRequestObject
 {
     /**
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
@@ -107,6 +107,7 @@ class RequestObject extends ParsedJws
             $this->getExpirationTime(...),
             $this->getIssuedAt(...),
             $this->getTrustChain(...),
+            $this->validateForbiddenRequestObjectParams(...),
         );
     }
 }

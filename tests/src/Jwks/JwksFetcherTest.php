@@ -591,16 +591,26 @@ final class JwksFetcherTest extends TestCase
         $this->jwksClaimMock->method('getValue')->willReturn($this->jwksArraySample);
         $this->jwksDecoratorFactoryMock->method('fromKeySetData')->willReturn($this->createStub(JwksDecorator::class));
         $this->httpClientDecoratorMock->method('request')->willReturn($this->responseMock);
-        $this->httpClientDecoratorMock->method('readResponseBodyAsString')->willReturn('jwks-json', 'token');
+        $this->httpClientDecoratorMock->method('readResponseBodyAsString')->willReturn('jwks-json', 'the-token');
         $this->signedJwksMock->method('jsonSerialize')->willReturn($this->jwksArraySample);
-        $this->signedJwksFactoryMock->expects($this->once())->method('fromToken')->with('token')
+
+        // What is fetched is as long as the party it is fetched from wants it to be.
+        $refuseDocuments = function (string $message, array $context): void {
+            $this->assertStringNotContainsString('the-token', $message . json_encode($context));
+            $this->assertStringNotContainsString('jwks-json', $message . json_encode($context));
+            $this->assertArrayNotHasKey('jwks', $context);
+        };
+        $this->loggerMock->method('debug')->willReturnCallback($refuseDocuments);
+        $this->loggerMock->expects($this->atLeastOnce())->method('info')->willReturnCallback($refuseDocuments);
+
+        $this->signedJwksFactoryMock->expects($this->once())->method('fromToken')->with('the-token')
             ->willReturn($this->signedJwksMock);
 
         $sut = $this->sut(cacheDecorator: new CacheDecorator($cache));
         $sut->fromCacheOrJwksUri('uri');
         $sut->fromCacheOrSignedJwksUri('uri', ['keys' => []]);
 
-        $this->assertSame(['jwks-json', 'token'], array_values($entries));
+        $this->assertSame(['jwks-json', 'the-token'], array_values($entries));
     }
 
 

@@ -107,12 +107,29 @@ class ArtifactFetcher
     }
 
 
+    /**
+     * The first element of a cache key is the URI. Any other one can be a whole artifact too, such as the Trust Mark a
+     * response is about, so what holds for artifacts holds for them.
+     *
+     * @return array<string, mixed>
+     */
+    protected function keyLogContext(string $keyElement, string ...$keyElements): array
+    {
+        return [
+            'keyElement' => $keyElement,
+            'keyElements' => $this->logArtifacts ?
+            array_map($this->artifactForLog(...), $keyElements) :
+            sprintf('%d more', count($keyElements)),
+        ];
+    }
+
+
     public function fromCacheAsString(string $keyElement, string ...$keyElements): ?string
     {
         if (is_null($this->cacheDecorator)) {
             $this->logger?->debug(
                 'Cache instance not available, skipping cache query.',
-                ['keyElement' => $keyElement, 'keyElements' => $keyElements],
+                $this->keyLogContext($keyElement, ...$keyElements),
             );
             return null;
         }
@@ -122,7 +139,7 @@ class ArtifactFetcher
         } catch (Throwable $throwable) {
             $this->logger?->error(
                 'Error trying to get artifact from cache: ' . $throwable->getMessage(),
-                ['keyElement' => $keyElement, 'keyElements' => $keyElements],
+                $this->keyLogContext($keyElement, ...$keyElements),
             );
             return null;
         }
@@ -130,7 +147,7 @@ class ArtifactFetcher
         if (is_null($artifact)) {
             $this->logger?->debug(
                 'Artifact not found in cache.',
-                ['keyElement' => $keyElement, 'keyElements' => $keyElements],
+                $this->keyLogContext($keyElement, ...$keyElements),
             );
             return null;
         }
@@ -139,7 +156,7 @@ class ArtifactFetcher
             $this->logger?->debug(
                 'Artifact found in cache, returning.',
                 $this->artifactLogContext($artifact) +
-                ['keyElement' => $keyElement, 'keyElements' => $keyElements],
+                $this->keyLogContext($keyElement, ...$keyElements),
             );
             return $artifact;
         }
@@ -147,7 +164,7 @@ class ArtifactFetcher
         $this->logger?->warning(
             'Unexpected value for cached artifact (expected string).',
             $this->artifactLogContext($artifact) +
-            ['artifactType' => get_debug_type($artifact), 'keyElement' => $keyElement, 'keyElements' => $keyElements],
+            ['artifactType' => get_debug_type($artifact)] + $this->keyLogContext($keyElement, ...$keyElements),
         );
 
         return null;
@@ -250,7 +267,7 @@ class ArtifactFetcher
             $this->logger?->debug(
                 'Cache instance not available, skipping caching.',
                 $this->artifactLogContext($artifact) +
-                ['ttl' => $ttl, 'keyElement' => $keyElement, 'keyElements' => $keyElements],
+                ['ttl' => $ttl] + $this->keyLogContext($keyElement, ...$keyElements),
             );
             return;
         }
@@ -265,13 +282,13 @@ class ArtifactFetcher
             $this->logger?->debug(
                 'Artifact saved to cache.',
                 $this->artifactLogContext($artifact) +
-                ['ttl' => $ttl, 'keyElement' => $keyElement, 'keyElements' => $keyElements],
+                ['ttl' => $ttl] + $this->keyLogContext($keyElement, ...$keyElements),
             );
         } catch (Throwable $throwable) {
             $this->logger?->error(
                 'Error saving artifact to cache: ' . $throwable->getMessage(),
                 $this->artifactLogContext($artifact) +
-                ['ttl' => $ttl, 'keyElement' => $keyElement, 'keyElements' => $keyElements],
+                ['ttl' => $ttl] + $this->keyLogContext($keyElement, ...$keyElements),
             );
         }
     }

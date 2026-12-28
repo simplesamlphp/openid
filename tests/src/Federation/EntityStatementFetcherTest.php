@@ -12,6 +12,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LoggerInterface;
 use SimpleSAML\OpenID\Codebooks\ContentTypesEnum;
+use SimpleSAML\OpenID\Codebooks\HttpMethodsEnum;
 use SimpleSAML\OpenID\Codebooks\WellKnownEnum;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\EntityStatementException;
@@ -281,5 +282,32 @@ final class EntityStatementFetcherTest extends TestCase
             ->with('token');
 
         $this->assertInstanceOf(EntityStatement::class, $this->sut()->fromCache('uri'));
+    }
+
+
+    public function testReadsFromTheCacheWithTheAdditionalKeyElements(): void
+    {
+        $this->artifactFetcherMock->expects($this->exactly(2))->method('fromCacheAsString')
+            ->with('uri', 'first', 'second')
+            ->willReturn('token');
+        $this->artifactFetcherMock->expects($this->never())->method('fromNetwork');
+
+        $sut = $this->sut();
+        $this->assertInstanceOf(EntityStatement::class, $sut->fromCache('uri', 'first', 'second'));
+        $this->assertInstanceOf(EntityStatement::class, $sut->fromCacheOrNetwork('uri', null, 'first', 'second'));
+    }
+
+
+    public function testCachesWhatItFetchesUnderTheAdditionalKeyElements(): void
+    {
+        $this->responseMock->method('getStatusCode')->willReturn(200);
+        $this->responseMock->method('getHeaderLine')
+            ->willReturn(ContentTypesEnum::ApplicationEntityStatementJwt->value);
+        $this->artifactFetcherMock->method('readResponseBodyAsString')->willReturn('token');
+        $this->artifactFetcherMock->expects($this->exactly(2))->method('cacheIt')
+            ->with('token', $this->anything(), 'uri', 'first', 'second');
+
+        $this->sut()->fromNetwork('uri', HttpMethodsEnum::GET, [], true, 'first', 'second');
+        $this->sut()->fromCacheOrNetwork('uri', null, 'first', 'second');
     }
 }

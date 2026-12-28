@@ -7,12 +7,12 @@ namespace SimpleSAML\OpenID\Core;
 use SimpleSAML\OpenID\Algorithms\SignatureAlgorithmEnum;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Exceptions\RequestObjectException;
-use SimpleSAML\OpenID\Jws\ParsedJws;
+use SimpleSAML\OpenID\RequestObject\AbstractRequestObject;
 
 /**
  * @see \SimpleSAML\Test\OpenID\Core\RequestObjectTest
  */
-class RequestObject extends ParsedJws
+class RequestObject extends AbstractRequestObject
 {
     /**
      * Get Algorithm. Overridden to allow the 'none' algorithm.
@@ -49,5 +49,16 @@ class RequestObject extends ParsedJws
     public function isProtected(): bool
     {
         return $this->getAlgorithm() !== SignatureAlgorithmEnum::none->value;
+    }
+
+
+    /**
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     */
+    protected function validate(): void
+    {
+        $this->validateByCallbacks(
+            $this->validateForbiddenRequestObjectParams(...),
+        );
     }
 }

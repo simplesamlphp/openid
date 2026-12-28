@@ -51,15 +51,21 @@ class StatusListTokenFetcher extends JwsFetcher
 
 
     /**
+     * @param string ...$additionalCacheKeyElements Additional string elements to be used as cache key.
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @throws \SimpleSAML\OpenID\Exceptions\FetchException
      */
-    public function fromCacheOrNetwork(string $uri, ?float $deadlineTimestamp = null): StatusListToken
-    {
-        return $this->fromCache($uri) ?? $this->fromNetwork(
+    public function fromCacheOrNetwork(
+        string $uri,
+        ?float $deadlineTimestamp = null,
+        string ...$additionalCacheKeyElements,
+    ): StatusListToken {
+        return $this->fromCache($uri, ...$additionalCacheKeyElements) ?? $this->fromNetwork(
             $uri,
             HttpMethodsEnum::GET,
             $this->timeoutCeilingOptions($deadlineTimestamp),
+            $this->isCachedByDefault(),
+            ...$additionalCacheKeyElements,
         );
     }
 
@@ -143,12 +149,13 @@ class StatusListTokenFetcher extends JwsFetcher
     /**
      * Fetch Status List Token from cache, if available. URI is used as cache key.
      *
+     * @param string ...$additionalCacheKeyElements Those it was cached with, see fromNetwork().
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @throws \SimpleSAML\OpenID\Exceptions\FetchException
      */
-    public function fromCache(string $uri): ?StatusListToken
+    public function fromCache(string $uri, string ...$additionalCacheKeyElements): ?StatusListToken
     {
-        $statusListToken = parent::fromCache($uri);
+        $statusListToken = parent::fromCache($uri, ...$additionalCacheKeyElements);
 
         if (is_null($statusListToken)) {
             return null;
