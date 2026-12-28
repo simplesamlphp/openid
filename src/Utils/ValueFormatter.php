@@ -95,7 +95,9 @@ final class ValueFormatter
     {
         return match (true) {
             is_string($value) => self::formatString($value),
-            is_float($value) && !is_finite($value) => (string)$value,
+            // As of PHP 8.5, a cast of NAN to a string is a warning.
+            is_float($value) && is_nan($value) => 'NAN',
+            is_float($value) && is_infinite($value) => (string)$value,
             is_null($value), is_scalar($value) => json_encode(
                 $value,
                 JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR,
