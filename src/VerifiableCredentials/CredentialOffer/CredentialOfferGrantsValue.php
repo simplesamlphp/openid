@@ -57,6 +57,7 @@ class CredentialOfferGrantsValue implements JsonSerializable
                     !in_array(
                         $this->claims[ClaimsEnum::TxCode->value][ClaimsEnum::InputMode->value],
                         ['numeric', 'text'],
+                        true,
                     )
                 ) {
                     throw new CredentialOfferException('Invalid Transaction Code Input Mode claim.');

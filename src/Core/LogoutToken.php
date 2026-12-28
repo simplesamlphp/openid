@@ -16,6 +16,12 @@ use SimpleSAML\OpenID\Jws\ParsedJws;
  */
 class LogoutToken extends ParsedJws
 {
+    /**
+     * The member of the claim "events" which declares that the token is a Logout Token.
+     */
+    public const EVENT = 'http://schemas.openid.net/event/backchannel-logout';
+
+
     public function getIssuer(): string
     {
         // REQUIRED. Issuer Identifier, as specified in Section 2 of
@@ -75,8 +81,8 @@ class LogoutToken extends ParsedJws
         }
 
         if (
-            (!is_array($events)) ||
-            (!array_key_exists('http://schemas.openid.net/event/backchannel-logout', $events))
+            !is_array($events) ||
+            !$this->isPayloadClaimObject(ClaimsEnum::Events->value, self::EVENT)
         ) {
             throw new LogoutTokenException('Malformed events claim.');
         }
@@ -105,7 +111,7 @@ class LogoutToken extends ParsedJws
             return null;
         }
 
-        return $this->helpers->type()->ensureNonEmptyString($sid);
+        return $this->helpers->type()->enforceNonEmptyString($sid, ClaimsEnum::Sid->value);
     }
 
 

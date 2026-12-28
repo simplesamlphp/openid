@@ -94,10 +94,12 @@ final class IdTokenHintTest extends TestCase
         $typeHelperMock->method('enforceNonEmptyString')->willReturnArgument(0);
         $typeHelperMock->method('ensureInt')->willReturnArgument(0);
         $typeHelperMock->method('enforceNumericDate')->willReturnArgument(0);
-        $typeHelperMock->method('ensureArrayWithValuesAsNonEmptyStrings')->willReturnArgument(0);
+        $typeHelperMock->method('enforceListOfNonEmptyStrings')->willReturnArgument(0);
         $typeHelperMock->method('enforceUri')->willReturnArgument(0);
-        $typeHelperMock->method('ensureArrayWithKeysAndValuesAsNonEmptyStrings')
-            ->willReturnArgument(0);
+        $jwkHelperMock = $this->createMock(Helpers\Jwk::class);
+        $jwkHelperMock->method('enforcePublicKey')->willReturnArgument(0);
+        $jwkHelperMock->method('withoutUnknownMembers')->willReturnArgument(0);
+        $this->helpersMock->method('jwk')->willReturn($jwkHelperMock);
 
         $this->claimFactoryMock = $this->createStub(ClaimFactory::class);
     }

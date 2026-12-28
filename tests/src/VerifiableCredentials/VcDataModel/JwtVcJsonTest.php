@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use Jose\Component\Signature\JWS;
 use Jose\Component\Signature\Signature;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use SimpleSAML\OpenID\Codebooks\CredentialFormatIdentifiersEnum;
@@ -433,9 +434,162 @@ final class JwtVcJsonTest extends TestCase
         $this->signatureMock->method('getProtectedHeader')->willReturn($this->sampleHeader);
         $this->jsonHelperMock->method('decode')->willReturn($payload);
 
+        $expirationDate = new DateTimeImmutable('+1 hour');
+        $this->dateTimeHelperMock->method('fromXsDateTime')->willReturn($expirationDate);
+
         $sut = $this->sut();
         $this->assertNull($sut->getExpirationTime());
-        $this->assertInstanceOf(\DateTimeImmutable::class, $sut->getVcExpirationDate());
+        $this->assertSame($expirationDate, $sut->getVcExpirationDate());
+    }
+
+
+    /**
+     * @param non-empty-string $claim
+     * @param non-empty-string $member
+     */
+    #[DataProvider('outsideValidityProvider')]
+    public function testRefusesACredentialOutsideItsValidityWithoutTheClaimsOfTheToken(
+        string $claim,
+        string $member,
+        string $date,
+        string $message,
+    ): void {
+        $payload = $this->validPayload;
+        unset($payload[$claim]);
+        $payload['vc'][$member] = $date;
+
+        $this->dateTimeHelperMock->method('fromXsDateTime')->with($date)->willReturn(new DateTimeImmutable($date));
+        $this->signatureMock->method('getProtectedHeader')->willReturn($this->sampleHeader);
+        $this->jsonHelperMock->method('decode')->willReturn($payload);
+
+        $this->expectException(JwsException::class);
+        $this->expectExceptionMessage($message);
+
+        $this->sut();
+    }
+
+
+    /**
+     * @return \Iterator<string, array{non-empty-string, non-empty-string, string, string}>
+     */
+    public static function outsideValidityProvider(): \Iterator
+    {
+        yield 'expired' => ['exp', 'expirationDate', '2025-01-01T00:00:00Z', 'Credential is expired.'];
+        yield 'not valid yet' => ['nbf', 'issuanceDate', '2125-01-01T00:00:00Z', 'Credential is not valid yet.'];
+    }
+
+
+    /**
+     * As "nbf" and "exp" are.
+     *
+     * @param array<string,string> $dates
+     */
+    #[DataProvider('dateWithAFractionProvider')]
+    public function testHoldsTheDatesAgainstTheFractionOfTheClock(array $dates, ?string $message): void
+    {
+        $payload = $this->validPayload;
+        unset($payload['exp'], $payload['nbf'], $payload['iat']);
+        $payload['vc'] = [...$payload['vc'], 'issuanceDate' => '2025-01-01T00:00:00Z', ...$dates];
+        $this->dateTimeHelperMock->method('fromXsDateTime')
+            ->willReturnCallback(static fn(string $date): DateTimeImmutable => new DateTimeImmutable($date));
+        $this->signatureMock->method('getProtectedHeader')->willReturn($this->sampleHeader);
+        $this->jsonHelperMock->method('decode')->willReturn($payload);
+
+        if (is_string($message)) {
+            $this->expectException(JwsException::class);
+            $this->expectExceptionMessage($message);
+        }
+
+        $credential = new class (
+            $this->jwsDecoratorMock,
+            $this->jwsVerifierDecoratorMock,
+            $this->jwksDecoratorFactoryMock,
+            $this->jwsSerializerManagerDecoratorMock,
+            $this->dateIntervalDecoratorMock,
+            $this->helpersMock,
+            $this->claimFactoryMock,
+        ) extends JwtVcJson {
+            // 2025-06-01T00:00:00.500Z
+            public float $now = 1748736000.5;
+
+
+            protected function currentTime(): float
+            {
+                return $this->now;
+            }
+        };
+
+        $this->assertInstanceOf(DateTimeImmutable::class, $credential->getVcIssuanceDate());
+
+        if ($credential->getVcExpirationDate() instanceof DateTimeImmutable) {
+            // Once it is parsed it expires too.
+            $credential->now = (float)$credential->getVcExpirationDate()->format('U') + 1.0;
+            $this->expectException(JwsException::class);
+            $this->expectExceptionMessage('Credential is expired.');
+            $credential->getVcExpirationDate();
+        }
+    }
+
+
+    /**
+     * @return \Iterator<string, array{array<string,string>, ?string}>
+     */
+    public static function dateWithAFractionProvider(): \Iterator
+    {
+        $message = 'Credential is not valid yet.';
+        yield 'issued now' => [['issuanceDate' => '2025-06-01T00:00:00.500Z'], null];
+        yield 'issued later in the same second' => [['issuanceDate' => '2025-06-01T00:00:00.501Z'], $message];
+        $message = 'Credential is expired.';
+        yield 'expires later in the same second' => [['expirationDate' => '2025-06-01T00:00:00.501Z'], null];
+        yield 'expires now' => [['expirationDate' => '2025-06-01T00:00:00.500Z'], $message];
+        yield 'expires after the largest number of 32 bits' => [['expirationDate' => '2040-01-01T00:00:00Z'], null];
+        yield 'expired in the same second' => [['expirationDate' => '2025-06-01T00:00:00.100Z'], $message];
+    }
+
+
+    public function testCanBeReadAfterItsExpirationDateByASubclassForThat(): void
+    {
+        $payload = $this->validPayload;
+        unset($payload['exp']);
+        $payload['vc'] = [...$payload['vc'], 'expirationDate' => '2020-01-01T00:00:00Z'];
+        $this->dateTimeHelperMock->method('fromXsDateTime')
+            ->willReturnCallback(static fn(string $date): DateTimeImmutable => new DateTimeImmutable($date));
+        $this->signatureMock->method('getProtectedHeader')->willReturn($this->sampleHeader);
+        $this->jsonHelperMock->method('decode')->willReturn($payload);
+
+        $credential = new class (
+            $this->jwsDecoratorMock,
+            $this->jwsVerifierDecoratorMock,
+            $this->jwksDecoratorFactoryMock,
+            $this->jwsSerializerManagerDecoratorMock,
+            $this->dateIntervalDecoratorMock,
+            $this->helpersMock,
+            $this->claimFactoryMock,
+        ) extends JwtVcJson {
+            protected function shouldValidateExpirationTime(): bool
+            {
+                return false;
+            }
+        };
+
+        $this->assertEquals(new DateTimeImmutable('2020-01-01T00:00:00Z'), $credential->getVcExpirationDate());
+    }
+
+
+    public function testCountsTheFractionFromTheSecondBefore(): void
+    {
+        $this->signatureMock->method('getProtectedHeader')->willReturn($this->sampleHeader);
+        $this->jsonHelperMock->method('decode')->willReturn($this->validPayload);
+        $sut = $this->sut();
+        $secondsOf = new \ReflectionMethod($sut, 'secondsOf');
+
+        $this->assertSame(
+            [1.25, -0.25],
+            [
+                $secondsOf->invoke($sut, new DateTimeImmutable('1970-01-01T00:00:01.250Z')),
+                $secondsOf->invoke($sut, new DateTimeImmutable('1969-12-31T23:59:59.750Z')),
+            ],
+        );
     }
 
 

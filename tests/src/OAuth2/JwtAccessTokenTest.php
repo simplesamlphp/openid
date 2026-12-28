@@ -521,6 +521,7 @@ final class JwtAccessTokenTest extends TestCase
         yield 'aud with an empty value' => ['aud', ['https://rs.example.com/', '']];
         yield 'aud with a number in the list' => ['aud', ['https://rs.example.com/', 42]];
         yield 'aud an object' => ['aud', ['rs' => 'https://rs.example.com/']];
+        yield 'aud an object like a list' => ['aud', (object)['https://rs.example.com/']];
         yield 'aud not a string or list' => ['aud', 42];
         yield 'client_id empty' => ['client_id', ''];
         yield 'client_id not a string' => ['client_id', ['s6BhdRkqt3']];

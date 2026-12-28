@@ -136,6 +136,8 @@ class JwtAccessToken extends ParsedJws
 
         // RFC 7519 section 4.1.3 shapes it as one string or an array of them; an object is neither, and a number
         // is not a string that happens to be spelled with digits.
+        $this->enforcePayloadClaimIsNoObject($claimKey);
+
         return $this->helpers->type()->enforceNonEmptyListOfNonEmptyStrings(
             is_string($aud) ? [$aud] : $aud,
             $claimKey,
@@ -273,9 +275,7 @@ class JwtAccessToken extends ParsedJws
             return null;
         }
 
-        $this->helpers->type()->enforceNumericDate($authTime, $claimKey);
-
-        return $this->helpers->type()->ensureInt($authTime, $claimKey);
+        return (int)$this->helpers->type()->enforceNumericDate($authTime, $claimKey);
     }
 
 
@@ -314,6 +314,8 @@ class JwtAccessToken extends ParsedJws
         if (is_null($amr)) {
             return null;
         }
+
+        $this->enforcePayloadClaimIsNoObject($claimKey);
 
         return $this->helpers->type()->enforceListOfNonEmptyStrings($amr, $claimKey);
     }
@@ -373,6 +375,8 @@ class JwtAccessToken extends ParsedJws
         if (is_null($values)) {
             return null;
         }
+
+        $this->enforcePayloadClaimIsNoObject($claimKey);
 
         return $this->helpers->type()->enforceList($values, $claimKey);
     }

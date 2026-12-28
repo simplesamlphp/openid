@@ -53,7 +53,7 @@ class Type
      */
     public function ensureNonEmptyString(mixed $value, ?string $context = null): string
     {
-        $value = $this->ensureString($value);
+        $value = $this->ensureString($value, $context);
 
         if ($value !== '') {
             return $value;

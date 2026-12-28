@@ -72,6 +72,9 @@ final class LogoutTokenTest extends TestCase
         $this->helpersMock = $this->createMock(Helpers::class);
         $this->jsonHelperMock = $this->createMock(Helpers\Json::class);
         $this->helpersMock->method('json')->willReturn($this->jsonHelperMock);
+        $this->jsonHelperMock->method('decodeToObjects')->willReturnCallback(fn(): \stdClass => (object)[
+            'events' => (object)['http://schemas.openid.net/event/backchannel-logout' => (object)[]],
+        ]);
         $typeHelperMock = $this->createMock(Helpers\Type::class);
         $this->helpersMock->method('type')->willReturn($typeHelperMock);
 
@@ -92,7 +95,7 @@ final class LogoutTokenTest extends TestCase
             'exp' => time() + 3600,
             'jti' => 'bWJq',
             'events' => [
-                'http://schemas.openid.net/event/backchannel-logout' => (object) [],
+                'http://schemas.openid.net/event/backchannel-logout' => [],
             ],
         ];
     }
@@ -229,7 +232,7 @@ final class LogoutTokenTest extends TestCase
     public function testGetEventsThrowsWhenMalformed(): void
     {
         $payload = $this->validPayload;
-        $payload['events'] = ['wrong-event' => []];
+        $payload['events'] = 'wrong-event';
         $this->jsonHelperMock->method('decode')->willReturn($payload);
 
         $this->expectException(JwsException::class);

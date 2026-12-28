@@ -14,11 +14,13 @@ use SimpleSAML\OpenID\Exceptions\OpenIdException;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Helpers\Type;
 use SimpleSAML\OpenID\Utils\KeyPairResolver;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use SimpleSAML\OpenID\ValueAbstracts\SignatureKeyPair;
 use SimpleSAML\OpenID\ValueAbstracts\SignatureKeyPairBag;
 
 #[CoversClass(KeyPairResolver::class)]
 #[UsesClass(Type::class)]
+#[UsesClass(ValueFormatter::class)]
 final class KeyPairResolverTest extends TestCase
 {
     private MockObject $helpersMock;
@@ -112,6 +114,22 @@ final class KeyPairResolverTest extends TestCase
         );
 
         $this->assertSame($keyPairMock, $result);
+    }
+
+
+    public function testRefusesADesignatedAlgorithmWhichIsNotKnown(): void
+    {
+        $this->signatureKeyPairBagMock->expects($this->never())->method('getFirstByAlgorithmOrFail');
+
+        $this->expectException(OpenIdException::class);
+        $this->expectExceptionMessage('Unknown designated signature algorithm: "HS256".');
+
+        $this->sut()->resolveSignatureKeyPairByAlgorithm(
+            $this->signatureKeyPairBagMock,
+            ['alg' => 'HS256'],
+            [],
+            'alg',
+        );
     }
 
 

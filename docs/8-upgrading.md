@@ -358,6 +358,61 @@ has. To remove one, give it as `null`. Parameters are separated by `&` only, wha
 The protected method `prepareUri()` is gone, since the URL is not taken apart any more. If
 you override it, override `withParams()` and `withMultiValueParams()` instead.
 
+### Types of claims
+
+These claims are no longer cast to the type they should have. A token with another type is
+refused, when it is built or when the claim is read:
+
+- `aud` of every token: a string, or an array of strings;
+- `nonce`, `acr`, `azp`, `at_hash` and `c_hash` of an ID Token: strings; `amr`: an array of
+  strings; `auth_time`, of a JWT access token as well: a number within the range of a
+  NumericDate;
+- `amr`, `groups`, `roles` and `entitlements` of a JWT access token: arrays, also where a
+  JSON object has the names of a list, such as `{"0":"admin"}`;
+- `sid` of a Logout Token: a string; the back-channel logout event in `events`: a JSON
+  object;
+- `client_id` of a `Jar\RequestObject`, `nonce` of an `OpenId4VciProof`, `vct` of an
+  `SdJwtVc` and `_sd_alg` of an `SdJwt`: strings;
+- `validFrom` and `validUntil` of a `VcSdJwt`, and `issuanceDate` and `expirationDate`,
+  which it takes where these are missing: strings.
+
+Nothing changes for a claim which can be missing and is `null`. In most tokens it counts as
+missing. Some refuse it, such as a JWT access token, so leave the claim out.
+
+An array and an object are told apart by the JSON of the token. `LogoutTokenFactory`
+writes a PHP array for the back-channel logout event as a JSON object. If you build
+a Logout Token in another way, use `new \stdClass()`, since an empty array is `[]` in JSON.
+
+`IdToken::getSubJwk()` returns any public key, also one with members which are not strings,
+such as `key_ops`. Members which aren't defined for a key of its type are left out. A key
+with private members is refused, and so is anything else `Helpers\Jwk::enforcePublicKey()`
+refuses.
+
+### Dates of credentials
+
+`Helpers\DateTime::fromXsDateTime()` takes an XML Schema `dateTime` only, and throws an
+`InvalidValueException` for anything else. It took whatever PHP takes for a date, such as
+`tomorrow` or `+1 year`, and February 30 for March 1. A date without a time zone is in UTC,
+not in the time zone of the server. The year has four digits, from `0001` to `9999`, although
+XML Schema has others.
+
+A `JwtVcJson` without the claim `exp` is refused once the `expirationDate` in its `vc` claim
+has passed, and one without `nbf` as long as its `issuanceDate` lies ahead. Both with the
+timestamp validation leeway, as `exp` and `nbf` themselves. `getVcIssuanceDate()` and
+`getVcExpirationDate()` check this each time, so the protected properties `$vcIssuanceDate`
+and `$vcExpirationDate` are gone.
+
+### Smaller changes
+
+- `KeyPairResolver::resolveSignatureKeyPairByAlgorithm()` throws an `OpenIdException` for a
+  designated algorithm the library doesn't know. It was a `ValueError`, which is no
+  `Exception`.
+- `TxCode` has the input mode `numeric` for a code of digits only. A code such as `12.5` has
+  the input mode `text`.
+- A credential offer whose `tx_code` has an `input_mode` other than the strings `numeric`
+  and `text` is refused, also one which PHP takes for the same, such as `true`. With
+  `null` it counts as none.
+
 ## 0.16.0
 
 ### Disclosures a verifier would refuse

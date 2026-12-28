@@ -8,6 +8,7 @@ use JsonException;
 use SimpleSAML\OpenID\Algorithms\SignatureAlgorithmEnum;
 use SimpleSAML\OpenID\Codebooks\ClaimsEnum;
 use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
+use SimpleSAML\OpenID\Exceptions\InvalidValueException;
 use SimpleSAML\OpenID\Exceptions\JwsException;
 use SimpleSAML\OpenID\Factories\ClaimFactory;
 use SimpleSAML\OpenID\Helpers;
@@ -377,21 +378,43 @@ class ParsedJws
      * Whether the claim is a JSON object. The payload as an array does not tell: an empty object is the same there as
      * an empty list, and one with the members "0", "1" and so on is the same as a list with elements.
      *
+     * @param string ...$members The way from the claim to the value in question, if it is one inside of the claim.
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      */
-    protected function isPayloadClaimObject(string $key): bool
+    protected function isPayloadClaimObject(string $key, string ...$members): bool
     {
         if (!is_array($this->getPayloadClaim($key))) {
             return false;
         }
 
         try {
-            $payload = $this->helpers->json()->decodeToObjects((string)$this->jwsDecorator->jws()->getPayload());
+            $value = $this->helpers->json()->decodeToObjects((string)$this->jwsDecorator->jws()->getPayload());
         } catch (JsonException $jsonException) {
             throw new JwsException('Unable to decode JWS payload.', $jsonException->getCode(), $jsonException);
         }
 
-        return $payload instanceof stdClass && ($payload->{$key} ?? null) instanceof stdClass;
+        foreach ([$key, ...$members] as $name) {
+            $value = $value instanceof stdClass ? $value->{$name} ?? null : null;
+        }
+
+        return $value instanceof stdClass;
+    }
+
+
+    /**
+     * For a claim which is an array, before its elements are looked at: there an object can look the same.
+     *
+     * @param string ...$members The way from the claim to the array, if it is one inside of the claim.
+     * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     */
+    protected function enforcePayloadClaimIsNoObject(string $key, string ...$members): void
+    {
+        if ($this->isPayloadClaimObject($key, ...$members)) {
+            throw new InvalidValueException(
+                sprintf('Claim %s is a JSON object, not an array.', implode('.', [$key, ...$members])),
+            );
+        }
     }
 
 
@@ -611,8 +634,12 @@ class ParsedJws
         }
 
         if (is_array($aud)) {
-            // Ensure string values.
-            return $this->helpers->type()->ensureArrayWithValuesAsStrings($aud, ClaimsEnum::Aud->value);
+            $this->enforcePayloadClaimIsNoObject(ClaimsEnum::Aud->value);
+
+            return array_map(
+                fn(mixed $value): string => $this->helpers->type()->enforceString($value, ClaimsEnum::Aud->value),
+                $this->helpers->type()->enforceList($aud, ClaimsEnum::Aud->value),
+            );
         }
 
         if (is_string($aud)) {

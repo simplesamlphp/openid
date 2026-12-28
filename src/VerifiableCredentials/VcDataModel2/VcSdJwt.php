@@ -246,7 +246,7 @@ class VcSdJwt extends SdJwt implements VerifiableCredentialInterface
         }
 
         try {
-            $validFromStr = $this->helpers->type()->ensureNonEmptyString($validFrom, ClaimsEnum::ValidFrom->value);
+            $validFromStr = $this->helpers->type()->enforceNonEmptyString($validFrom, ClaimsEnum::ValidFrom->value);
             $validFrom  = $this->helpers->dateTime()->fromXsDateTime($validFromStr);
         } catch (Exception $exception) {
             throw new VcDataModelException('Invalid Valid From claim.', (int) $exception->getCode(), $exception);
@@ -308,7 +308,7 @@ class VcSdJwt extends SdJwt implements VerifiableCredentialInterface
         }
 
         try {
-            $validUntilStr = $this->helpers->type()->ensureNonEmptyString($validUntil, ClaimsEnum::ValidUntil->value);
+            $validUntilStr = $this->helpers->type()->enforceNonEmptyString($validUntil, ClaimsEnum::ValidUntil->value);
             $validUntil = $this->helpers->dateTime()->fromXsDateTime($validUntilStr);
         } catch (Exception $exception) {
             throw new VcDataModelException('Invalid Valid Until claim.', (int) $exception->getCode(), $exception);

@@ -85,7 +85,9 @@ class KeyPairResolver
         if ($targetAlgorithms !== []) {
             $algorithm = reset($targetAlgorithms);
             return $signatureKeyPairBag->getFirstByAlgorithmOrFail(
-                SignatureAlgorithmEnum::from($algorithm),
+                SignatureAlgorithmEnum::tryFrom($algorithm) ?? throw new OpenIdException(
+                    sprintf('Unknown designated signature algorithm: %s.', ValueFormatter::format($algorithm)),
+                ),
             );
         }
 

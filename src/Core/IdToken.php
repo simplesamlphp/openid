@@ -95,7 +95,7 @@ class IdToken extends ParsedJws
             return null;
         }
 
-        return $this->helpers->type()->ensureInt($authTime, ClaimsEnum::AuthTime->value);
+        return (int)$this->helpers->type()->enforceNumericDate($authTime, ClaimsEnum::AuthTime->value);
     }
 
 
@@ -121,7 +121,7 @@ class IdToken extends ParsedJws
             return null;
         }
 
-        return $this->helpers->type()->ensureNonEmptyString($nonce, ClaimsEnum::Nonce->value);
+        return $this->helpers->type()->enforceNonEmptyString($nonce, ClaimsEnum::Nonce->value);
     }
 
 
@@ -153,7 +153,7 @@ class IdToken extends ParsedJws
             return null;
         }
 
-        return $this->helpers->type()->ensureNonEmptyString($acr, ClaimsEnum::Acr->value);
+        return $this->helpers->type()->enforceNonEmptyString($acr, ClaimsEnum::Acr->value);
     }
 
 
@@ -181,7 +181,9 @@ class IdToken extends ParsedJws
             return null;
         }
 
-        return $this->helpers->type()->ensureArrayWithValuesAsNonEmptyStrings($amr, ClaimsEnum::Amr->value);
+        $this->enforcePayloadClaimIsNoObject(ClaimsEnum::Amr->value);
+
+        return $this->helpers->type()->enforceListOfNonEmptyStrings($amr, ClaimsEnum::Amr->value);
     }
 
 
@@ -205,7 +207,7 @@ class IdToken extends ParsedJws
             return null;
         }
 
-        return $this->helpers->type()->ensureNonEmptyString($azp, ClaimsEnum::Azp->value);
+        return $this->helpers->type()->enforceNonEmptyString($azp, ClaimsEnum::Azp->value);
     }
 
 
@@ -229,7 +231,7 @@ class IdToken extends ParsedJws
             return null;
         }
 
-        return $this->helpers->type()->ensureNonEmptyString($aTHash, ClaimsEnum::ATHash->value);
+        return $this->helpers->type()->enforceNonEmptyString($aTHash, ClaimsEnum::ATHash->value);
     }
 
 
@@ -257,12 +259,12 @@ class IdToken extends ParsedJws
             return null;
         }
 
-        return $this->helpers->type()->ensureNonEmptyString($cHash, ClaimsEnum::CHash->value);
+        return $this->helpers->type()->enforceNonEmptyString($cHash, ClaimsEnum::CHash->value);
     }
 
 
     /**
-     * @return ?array<string, string>
+     * @return ?array<string,mixed> Without the members which are not defined for a key of its type.
      *
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @throws \SimpleSAML\OpenID\Exceptions\InvalidValueException
@@ -280,8 +282,14 @@ class IdToken extends ParsedJws
             return null;
         }
 
-        return $this->helpers->type()
-            ->ensureArrayWithKeysAndValuesAsNonEmptyStrings($subJwk, ClaimsEnum::SubJwk->value);
+        // The members of a key which are arrays (RFC 7517 sections 4.3 and 4.7).
+        $this->enforcePayloadClaimIsNoObject(ClaimsEnum::SubJwk->value, 'key_ops');
+        $this->enforcePayloadClaimIsNoObject(ClaimsEnum::SubJwk->value, 'x5c');
+
+        return $this->helpers->jwk()->enforcePublicKey(
+            is_array($subJwk) ? $this->helpers->jwk()->withoutUnknownMembers($subJwk) : $subJwk,
+            ClaimsEnum::SubJwk->value,
+        );
     }
 
 

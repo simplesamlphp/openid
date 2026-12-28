@@ -114,7 +114,7 @@ class ClientAttestationPop extends ParsedJws
      * value is an array of case-sensitive strings, each containing a StringOrURI value. In the special case when
      * the JWT has one audience, the "aud" value MAY be a single case-sensitive string containing a StringOrURI
      * value." So a non-empty string, or a non-empty array of them; a number or a boolean is refused rather than
-     * cast into a string the PoP never carried, unlike the inherited getter.
+     * cast into a string the PoP never carried.
      *
      * @return non-empty-list<non-empty-string>
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
@@ -131,6 +131,8 @@ class ClientAttestationPop extends ParsedJws
         if (is_string($audience)) {
             return [$this->helpers->type()->enforceNonEmptyString($audience, $claimKey)];
         }
+
+        $this->enforcePayloadClaimIsNoObject($claimKey);
 
         return $this->helpers->type()->enforceNonEmptyListOfNonEmptyStrings($audience, $claimKey);
     }

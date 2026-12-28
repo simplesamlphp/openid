@@ -79,6 +79,15 @@ final class TypeTest extends TestCase
     }
 
 
+    public function testEnsureNonEmptyStringNamesTheContextOfWhatIsNoString(): void
+    {
+        $this->expectException(InvalidValueException::class);
+        $this->expectExceptionMessage('Context: nonce');
+
+        $this->sut()->ensureNonEmptyString([], 'nonce');
+    }
+
+
     public function testEnsureNonEmptyStringThrowsForFalse(): void
     {
         $this->expectException(InvalidValueException::class);

@@ -159,7 +159,8 @@ final class ParsedJwsTest extends TestCase
 
         $typeHelperMock->method('ensureNonEmptyString')->willReturnArgument(0);
         $typeHelperMock->method('enforceNonEmptyString')->willReturnArgument(0);
-        $typeHelperMock->method('ensureArrayWithValuesAsStrings')->willReturnArgument(0);
+        $typeHelperMock->method('enforceList')->willReturnArgument(0);
+        $typeHelperMock->method('enforceString')->willReturnArgument(0);
         $typeHelperMock->method('ensureInt')->willReturnArgument(0);
         $typeHelperMock->method('enforceNumericDate')->willReturnArgument(0);
 
@@ -380,7 +381,7 @@ final class ParsedJwsTest extends TestCase
 
     public function testCanGetAudienceArrayFromArray(): void
     {
-        $this->jwsMock->expects($this->once())->method('getPayload')->willReturn('payload-json');
+        $this->jwsMock->method('getPayload')->willReturn('payload-json');
         $this->jsonHelperMock->expects($this->once())->method('decode')
             ->willReturn(['aud' => ['sample']]);
 

@@ -60,7 +60,7 @@ class SdJwtVc extends SdJwt
             'No Verifiable Credential Type claim found.',
         );
 
-        return $this->helpers->type()->ensureNonEmptyString($vct, $claimKey);
+        return $this->helpers->type()->enforceNonEmptyString($vct, $claimKey);
     }
 
 

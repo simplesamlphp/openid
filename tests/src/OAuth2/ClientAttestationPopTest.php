@@ -498,7 +498,14 @@ final class ClientAttestationPopTest extends TestCase
         yield 'empty Audience list' => [['aud' => []], 'Empty list encountered'];
         yield 'Audience that is a number' => [['aud' => 42], 'Value is not a list'];
         yield 'Audience that is a boolean' => [['aud' => true], 'Value is not a list'];
-        yield 'Audience that is an object' => [['aud' => ['as' => 'https://as.example.com']], 'Value is not a list'];
+        yield 'Audience that is an object' => [
+            ['aud' => ['as' => 'https://as.example.com']],
+            'Claim aud is a JSON object',
+        ];
+        yield 'Audience that is an object like a list' => [
+            ['aud' => (object)['https://as.example.com']],
+            'Claim aud is a JSON object',
+        ];
         yield 'Audience list holding a list' => [['aud' => [['https://as.example.com']]], 'Value is not a string'];
         yield 'Audience list holding numbers' => [['aud' => [42, true]], 'Value is not a string'];
         yield 'Audience list holding an empty string' => [

@@ -47,6 +47,12 @@ class Jwk
     ];
 
     /**
+     * The members which hold a private or a symmetric key: RFC 7518 sections 6.2.2, 6.3.2 and 6.4, RFC 8037 section 2.
+     * The last one is the private key of an "AKP" key, of which no other type has a use.
+     */
+    public const PRIVATE_KEY_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k', 'priv'];
+
+    /**
      * RFC 7518 section 3.3 for RS256, RS384 and RS512, and section 3.5 for PS256, PS384 and PS512: "A key of size
      * 2048 bits or larger MUST be used".
      */
@@ -146,6 +152,25 @@ class Jwk
      * RSA modulus and exponent encoded in.
      */
     protected const BASE64URL_PATTERN = '/^[A-Za-z0-9_-]+\z/';
+
+
+    /**
+     * The JWK without the members no specification here defines for a key of its type, which RFC 7517 section 4 has a
+     * recipient ignore. Those which hold a private key stay, so that enforcePublicKey() refuses a JWK with one.
+     *
+     * @param mixed[] $jwk
+     * @return mixed[]
+     */
+    public function withoutUnknownMembers(#[\SensitiveParameter] array $jwk): array
+    {
+        $keyType = $jwk['kty'] ?? null;
+
+        return array_intersect_key($jwk, array_flip([
+            ...self::COMMON_MEMBERS,
+            ...self::PRIVATE_KEY_MEMBERS,
+            ...(is_string($keyType) ? self::PUBLIC_KEY_MEMBERS_BY_KEY_TYPE[$keyType] ?? [] : []),
+        ]));
+    }
 
 
     /**

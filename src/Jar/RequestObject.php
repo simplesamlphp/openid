@@ -28,7 +28,7 @@ class RequestObject extends AbstractRequestObject
             throw new RequestObjectException('No Client ID claim found.');
         }
 
-        return $this->helpers->type()->ensureNonEmptyString($clientId, $claimKey);
+        return $this->helpers->type()->enforceNonEmptyString($clientId, $claimKey);
     }
 
 

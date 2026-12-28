@@ -61,7 +61,7 @@ class SdJwt extends ParsedJws
 
         return is_null($_sdAlg) ?
         null :
-        HashAlgorithmsEnum::tryFrom($this->helpers->type()->ensureNonEmptyString($_sdAlg, $claimKey)) ??
+        HashAlgorithmsEnum::tryFrom($this->helpers->type()->enforceNonEmptyString($_sdAlg, $claimKey)) ??
         throw new InvalidValueException('Unsupported selective disclosure hash algorithm.');
     }
 

@@ -41,11 +41,7 @@ class JwtVcJson extends ParsedJws implements VerifiableCredentialInterface
 
     protected ?VcIssuerClaimValue $vcIssuerClaimValue = null;
 
-    protected ?DateTimeImmutable $vcIssuanceDate = null;
-
     protected null|false|VcProofClaimValue $vcProofClaimValue = null;
-
-    protected null|false|DateTimeImmutable $vcExpirationDate = null;
 
     protected null|false|VcCredentialStatusClaimValue $vcCredentialStatusClaimValue = null;
 
@@ -254,15 +250,11 @@ class JwtVcJson extends ParsedJws implements VerifiableCredentialInterface
      */
     public function getVcIssuanceDate(): DateTimeImmutable
     {
-        if ($this->vcIssuanceDate instanceof DateTimeImmutable) {
-            return $this->vcIssuanceDate;
-        }
-
         $nbf = $this->getNotBefore();
 
         if (is_int($nbf)) {
             try {
-                return $this->vcIssuanceDate = $this->helpers->dateTime()->fromTimestamp($nbf);
+                return $this->helpers->dateTime()->fromTimestamp($nbf);
             } catch (Exception $e) {
                 throw new VcDataModelException(
                     'Error parsing Not Before claim: ' . $e->getMessage(),
@@ -279,7 +271,7 @@ class JwtVcJson extends ParsedJws implements VerifiableCredentialInterface
         }
 
         try {
-            return $this->vcIssuanceDate = $this->helpers->dateTime()->fromXsDateTime($issuanceDate);
+            $issuanceDate = $this->helpers->dateTime()->fromXsDateTime($issuanceDate);
         } catch (Exception $exception) {
             throw new VcDataModelException(
                 'Error parsing VC Issuance Date claim: ' . $exception->getMessage(),
@@ -287,6 +279,24 @@ class JwtVcJson extends ParsedJws implements VerifiableCredentialInterface
                 $exception,
             );
         }
+
+        // As "nbf" is held against the clock, which the token should have had.
+        if (
+            $this->secondsOf($issuanceDate) - $this->timestampValidationLeeway->getInSeconds() > $this->currentTime()
+        ) {
+            throw new VcDataModelException('Credential is not valid yet.');
+        }
+
+        return $issuanceDate;
+    }
+
+
+    /**
+     * With the fraction, as the clock has one too. It counts from the full second before, also before 1970.
+     */
+    protected function secondsOf(DateTimeImmutable $dateTime): float
+    {
+        return (float)$dateTime->format('U') + (float)$dateTime->format('.u');
     }
 
 
@@ -328,20 +338,12 @@ class JwtVcJson extends ParsedJws implements VerifiableCredentialInterface
      */
     public function getVcExpirationDate(): ?DateTimeImmutable
     {
-        if ($this->vcExpirationDate === false) {
-            return null;
-        }
-
-        if ($this->vcExpirationDate instanceof DateTimeImmutable) {
-            return $this->vcExpirationDate;
-        }
-
         // Try to get it from the exp claim.
         $exp = $this->getExpirationTime();
 
         if (is_int($exp)) {
             try {
-                return $this->vcExpirationDate = $this->helpers->dateTime()->fromTimestamp($exp);
+                return $this->helpers->dateTime()->fromTimestamp($exp);
             } catch (Exception $e) {
                 throw new VcDataModelException(
                     'Error parsing Expiration Time date claim: ' . $e->getMessage(),
@@ -355,13 +357,12 @@ class JwtVcJson extends ParsedJws implements VerifiableCredentialInterface
         $expirationDate = $this->getNestedPayloadClaim(ClaimsEnum::Vc->value, ClaimsEnum::Expiration_Date->value);
 
         if (is_null($expirationDate)) {
-            $this->vcExpirationDate = false;
             return null;
         }
 
         if (is_string($expirationDate)) {
             try {
-                return $this->vcExpirationDate = $this->helpers->dateTime()->fromXsDateTime($expirationDate);
+                $expirationDate = $this->helpers->dateTime()->fromXsDateTime($expirationDate);
             } catch (Exception $exception) {
                 throw new VcDataModelException(
                     'Error parsing VC Expiration Date claim: ' . $exception->getMessage(),
@@ -369,6 +370,17 @@ class JwtVcJson extends ParsedJws implements VerifiableCredentialInterface
                     $exception,
                 );
             }
+
+            // As "exp" is held against the clock, which the token should have had.
+            if (
+                $this->shouldValidateExpirationTime() &&
+                $this->secondsOf($expirationDate) + $this->timestampValidationLeeway->getInSeconds() <=
+                $this->currentTime()
+            ) {
+                throw new VcDataModelException('Credential is expired.');
+            }
+
+            return $expirationDate;
         }
 
         throw new VcDataModelException('Invalid VC Expiration Date claim.');

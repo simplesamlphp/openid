@@ -110,6 +110,17 @@ final class CredentialOfferGrantsValueTest extends TestCase
     }
 
 
+    public function testDoesNotTakeTrueForAnInputMode(): void
+    {
+        $this->expectException(CredentialOfferException::class);
+        $this->expectExceptionMessage("Input Mode");
+
+        $claims = $this->samplePreAuthCode;
+        $claims['tx_code']['input_mode'] = true;
+        $this->sut(GrantTypesEnum::PreAuthorizedCode->value, $claims);
+    }
+
+
     public function testThrowsOnInvalidPreAuthCodeTxCodeLengthValue(): void
     {
         $this->expectException(CredentialOfferException::class);
