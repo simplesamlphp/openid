@@ -54,10 +54,10 @@ them are now in double quotes.
 `CacheDecorator::keyFor()` joined the elements of a key with a hyphen, so two lists of
 elements could have the same key. It now takes the length of each element into account.
 `JwksFetcher` now keeps a signed JWKS (`signed_jwks_uri`) apart from a JWKS which was
-fetched from the same URI without a signature, and finds it with the keys it was verified
-with only. So `fromCache()` finds a JWKS nobody signed, and no longer one that
-`fromSignedJwksUri()` fetched. For the latter use `fromCacheOrSignedJwksUri()`, which
-fetches it if it isn't in the cache.
+fetched from the same URI without a signature. So `fromCache()` finds a JWKS nobody signed,
+and no longer one that `fromSignedJwksUri()` fetched. For the latter use
+`fromCacheOrSignedJwksUri()`. It verifies the signed JWKS in the cache each time, with the
+keys you give it, and fetches it again if it isn't there or doesn't verify.
 
 Nothing an earlier release left in the cache is found any more, and is fetched or resolved
 again. If your application keeps something of its own through `CacheDecorator`, this is so

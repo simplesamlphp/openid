@@ -27,18 +27,6 @@ class JwksFetcher
 
     protected const CACHE_KEY_PREFIX_SIGNED = 'openid.signed-jwks';
 
-    /**
-     * RFC 7517 section 4 and RFC 7518 section 6, without what is not used to verify a signature.
-     */
-    protected const KEY_MEMBERS_FOR_SIGNATURE = [
-        'kty', 'use', 'key_ops', 'alg', 'kid', 'crv', 'x', 'y', 'n', 'e', 'k',
-    ];
-
-    /**
-     * The key types whose members are among those.
-     */
-    protected const KEY_TYPES_FOR_SIGNATURE = ['RSA', 'EC', 'OKP', 'oct'];
-
 
     public function __construct(
         protected readonly HttpClientDecorator $httpClientDecorator,
@@ -80,107 +68,6 @@ class JwksFetcher
      */
     public function fromCache(string $uri): ?JwksDecorator
     {
-        return $this->getCached($uri, self::CACHE_KEY_PREFIX, $uri);
-    }
-
-
-    /**
-     * What the cache has of a Signed JWKS was verified when it was fetched, with the keys given then. So the entry is
-     * found with the same keys only, and is not the one of a JWKS from the same URI which nobody signed.
-     *
-     * @return non-empty-list<string>
-     * @throws \SimpleSAML\OpenID\Exceptions\JwksException
-     * @phpstan-ignore missingType.iterableValue (JWKS array is validated later)
-     */
-    protected function signedJwksCacheKeyElements(string $uri, array $federationJwks): array
-    {
-        $keys = $federationJwks[ClaimsEnum::Keys->value] ?? null;
-
-        if (!is_array($keys) || !array_is_list($keys)) {
-            throw new JwksException('The federation JWKS has no list of keys.');
-        }
-
-        return [
-            self::CACHE_KEY_PREFIX_SIGNED,
-            $uri,
-            hash('sha256', json_encode(
-                array_map($this->getMembersForSignature(...), $keys),
-                JSON_THROW_ON_ERROR,
-            )),
-        ];
-    }
-
-
-    /**
-     * The members of a key which make a difference to what it verifies. Any other one is left out, so that it does not
-     * matter for the cache. A key of a type whose members are not known here has none, so that a key set with one is
-     * not looked for in the cache.
-     *
-     * @return array<string,list<string>> Each member as a list, which only "key_ops" is in a JWK.
-     * @throws \SimpleSAML\OpenID\Exceptions\JwksException
-     */
-    protected function getMembersForSignature(mixed $key): array
-    {
-        if (!is_array($key) || !in_array($key['kty'] ?? null, self::KEY_TYPES_FOR_SIGNATURE, true)) {
-            throw new JwksException('The federation JWKS has a key of a type which is not known here.');
-        }
-
-        $members = [];
-
-        foreach (self::KEY_MEMBERS_FOR_SIGNATURE as $name) {
-            if (!array_key_exists($name, $key)) {
-                continue;
-            }
-
-            $values = $name === 'key_ops' ? $key[$name] : [$key[$name]];
-
-            if (!is_array($values) || !array_is_list($values)) {
-                $values = [null];
-            }
-
-            $strings = array_filter($values, is_string(...));
-
-            if ($strings !== $values) {
-                throw new JwksException(
-                    sprintf('The federation JWKS has a key with an unusable member "%s".', $name),
-                );
-            }
-
-            // The order of the operations means nothing (RFC 7517 section 4.3).
-            sort($strings, SORT_STRING);
-            $members[$name] = $strings;
-        }
-
-        return $members;
-    }
-
-
-    /**
-     * @phpstan-ignore missingType.iterableValue (JWKS array is validated later)
-     */
-    protected function getCachedSigned(string $uri, array $federationJwks): ?JwksDecorator
-    {
-        if (!$this->cacheDecorator instanceof CacheDecorator) {
-            return null;
-        }
-
-        try {
-            $cacheKeyElements = $this->signedJwksCacheKeyElements($uri, $federationJwks);
-        } catch (Throwable $throwable) {
-            $this->logger?->error(
-                'Error building the cache key of a Signed JWKS: ' . $throwable->getMessage(),
-                ['uri' => $uri],
-            );
-
-            return null;
-        }
-
-        return $this->getCached($uri, ...$cacheKeyElements);
-    }
-
-
-    protected function getCached(string $uri, string $cacheKeyElement, string ...$cacheKeyElements): ?JwksDecorator
-    {
         $this->logger?->debug(
             'Trying to get JWKS document from cache.',
             ['uri' => $uri],
@@ -188,7 +75,7 @@ class JwksFetcher
 
         try {
             /** @var ?string $jwksJson */
-            $jwksJson = $this->cacheDecorator?->get(null, $cacheKeyElement, ...$cacheKeyElements);
+            $jwksJson = $this->cacheDecorator?->get(null, self::CACHE_KEY_PREFIX, $uri);
         } catch (Throwable $throwable) {
             $this->logger?->error(
                 'Error trying to get JWKS document from cache: ' . $throwable->getMessage(),
@@ -297,6 +184,72 @@ class JwksFetcher
 
 
     /**
+     * The cache has a Signed JWKS as it was signed, so it is verified each time, with the keys given now. One which
+     * does not verify is fetched again: the keys may be new ones.
+     *
+     * @phpstan-ignore missingType.iterableValue (JWKS array is validated later)
+     */
+    protected function getCachedSigned(string $uri, array $federationJwks): ?JwksDecorator
+    {
+        if (!$this->cacheDecorator instanceof CacheDecorator) {
+            return null;
+        }
+
+        $this->logger?->debug('Trying to get Signed JWKS from cache.', ['uri' => $uri]);
+
+        try {
+            $token = $this->cacheDecorator->get(null, ...$this->signedJwksCacheKeyElements($uri, $federationJwks));
+
+            if (!is_string($token)) {
+                $this->logger?->debug('Signed JWKS not found in cache.', ['uri' => $uri]);
+
+                return null;
+            }
+
+            $signedJwks = $this->signedJwksFactory->fromToken($token);
+            $signedJwks->verifyWithKeySet($federationJwks);
+            $this->logger?->debug('Signed JWKS found in cache, signature verified.', ['uri' => $uri]);
+
+            return $this->jwksDecoratorFactory->fromKeySetData($signedJwks->jsonSerialize());
+        } catch (Throwable $throwable) {
+            $this->logger?->warning(
+                'Not using the Signed JWKS from cache: ' . $throwable->getMessage(),
+                ['uri' => $uri],
+            );
+
+            return null;
+        }
+    }
+
+
+    /**
+     * The keys are in there so that those who have other ones for the same URI, as while an entity changes its keys,
+     * don't take each other's entry away. It is not what an entry is trusted for: that is its signature.
+     *
+     * @return non-empty-list<string>
+     * @throws \JsonException
+     * @phpstan-ignore missingType.iterableValue (JWKS array is validated later)
+     */
+    protected function signedJwksCacheKeyElements(string $uri, array $federationJwks): array
+    {
+        // The order of the keys, or of the members of one, makes them no other keys.
+        $keys = array_map(
+            function (mixed $key): string {
+                if (is_array($key)) {
+                    ksort($key);
+                }
+
+                return $this->helpers->json()->encode($key);
+            },
+            array_values((array)($federationJwks[ClaimsEnum::Keys->value] ?? [])),
+        );
+        sort($keys, SORT_STRING);
+
+        return [self::CACHE_KEY_PREFIX_SIGNED, $uri, ...$keys];
+    }
+
+
+    /**
      * @param string $uri URI from which to fetch SignedJwks statement.
      * @param array $federationJwks Federation JWKS which will be used to check signature on SignedJwks statement.
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
@@ -329,39 +282,34 @@ class JwksFetcher
         $signedJwks->verifyWithKeySet($federationJwks);
         $this->logger?->debug('Signed JWKS signature verified.', ['uri' => $uri, 'token' => $token]);
 
-        $this->cacheSigned($uri, $signedJwks, $federationJwks);
+        // One which can not be used is not cached.
+        $jwksDecorator = $this->jwksDecoratorFactory->fromKeySetData($signedJwks->jsonSerialize());
 
-        return $this->jwksDecoratorFactory->fromKeySetData($signedJwks->jsonSerialize());
-    }
-
-
-    /**
-     * @phpstan-ignore missingType.iterableValue (JWKS array is validated later)
-     */
-    protected function cacheSigned(string $uri, SignedJwks $signedJwks, array $federationJwks): void
-    {
         if (!$this->cacheDecorator instanceof CacheDecorator) {
-            return;
+            return $jwksDecorator;
         }
 
         try {
-            $jwksJson = $this->helpers->json()->encode($signedJwks->jsonSerialize());
-            $this->logger?->debug('Signed JWKS JSON decoded.', ['uri' => $uri, 'jwksJson' => $jwksJson]);
-            $cacheKeyElements = $this->signedJwksCacheKeyElements($uri, $federationJwks);
             $signedJwksExpirationTime = $signedJwks->getExpirationTime();
             $cacheTtl = is_null($signedJwksExpirationTime) ?
             $this->maxCacheDurationDecorator->getInSeconds() :
             $this->maxCacheDurationDecorator->lowestInSecondsComparedToExpirationTime($signedJwksExpirationTime);
-            $this->cacheDecorator->set($jwksJson, $cacheTtl, ...$cacheKeyElements);
+            $this->cacheDecorator->set(
+                $token,
+                $cacheTtl,
+                ...$this->signedJwksCacheKeyElements($uri, $federationJwks),
+            );
             $this->logger?->debug(
-                'Signed JWKS JSON successfully cached.',
-                ['uri' => $uri, 'jwksJson' => $jwksJson, 'cacheTtl' => $cacheTtl],
+                'Signed JWKS successfully cached.',
+                ['uri' => $uri, 'cacheTtl' => $cacheTtl],
             );
         } catch (Throwable $throwable) {
             $this->logger?->error(
-                'Error setting Signed JWKS JSON to cache: ' . $throwable->getMessage(),
+                'Error setting Signed JWKS to cache: ' . $throwable->getMessage(),
                 ['uri' => $uri],
             );
         }
+
+        return $jwksDecorator;
     }
 }
