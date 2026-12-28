@@ -102,7 +102,7 @@ final class CertificateTest extends TestCase
     protected function publicJwk(PrivateKeyInfo $key): array
     {
         return (new Helpers())->jwk()->getRequiredMembers(
-            JWKFactory::createFromKey($key->toPEM()->string())->toPublic()->all(),
+            (new JWKFactory())->fromKey($key->toPEM()->string())->toPublic()->all(),
         );
     }
 

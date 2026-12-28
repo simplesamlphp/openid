@@ -181,7 +181,7 @@ final class ClientAttestationPopFactoryTest extends TestCase
     protected function attestation(JWK $clientInstanceKey, string $subject = self::CLIENT_ID): ClientAttestation
     {
         return $this->attestationFactory()->fromData(
-            new JwkDecorator(JWKFactory::createECKey('P-256')),
+            new JwkDecorator((new JWKFactory())->ec('P-256')),
             SignatureAlgorithmEnum::ES256,
             [
                 'iss' => 'https://attester.example.com',
@@ -208,19 +208,19 @@ final class ClientAttestationPopFactoryTest extends TestCase
     public static function signingKeyProvider(): \Iterator
     {
         yield 'ES256 with P-256' => [
-            static fn(): JWK => JWKFactory::createECKey('P-256', ['kid' => 'k1', 'use' => 'sig']),
+            static fn(): JWK => (new JWKFactory())->ec('P-256', ['kid' => 'k1', 'use' => 'sig']),
             SignatureAlgorithmEnum::ES256,
         ];
         yield 'ES384 with P-384' => [
-            static fn(): JWK => JWKFactory::createECKey('P-384'),
+            static fn(): JWK => (new JWKFactory())->ec('P-384'),
             SignatureAlgorithmEnum::ES384,
         ];
         yield 'PS256 with RSA 2048' => [
-            static fn(): JWK => JWKFactory::createRSAKey(2048),
+            static fn(): JWK => (new JWKFactory())->rsa(2048),
             SignatureAlgorithmEnum::PS256,
         ];
         yield 'EdDSA with Ed25519' => [
-            static fn(): JWK => JWKFactory::createOKPKey('Ed25519'),
+            static fn(): JWK => (new JWKFactory())->okp('Ed25519'),
             SignatureAlgorithmEnum::EdDSA,
         ];
     }
@@ -284,7 +284,7 @@ final class ClientAttestationPopFactoryTest extends TestCase
 
     public function testIsVerifiedWithTheClientAttestationFromItsToken(): void
     {
-        $clientInstanceKey = JWKFactory::createECKey('P-256');
+        $clientInstanceKey = (new JWKFactory())->ec('P-256');
         $clientAttestation = $this->attestationFactory()->fromToken(
             $this->attestation($clientInstanceKey)->getToken(),
         );
@@ -305,10 +305,10 @@ final class ClientAttestationPopFactoryTest extends TestCase
 
     public function testRefusesAPopSignedWithAnotherKeyThanTheAttestationBinds(): void
     {
-        $clientAttestation = $this->attestation(JWKFactory::createECKey('P-256'));
+        $clientAttestation = $this->attestation((new JWKFactory())->ec('P-256'));
 
         $pop = $this->sut()->fromData(
-            new JwkDecorator(JWKFactory::createECKey('P-256')),
+            new JwkDecorator((new JWKFactory())->ec('P-256')),
             SignatureAlgorithmEnum::ES256,
             $this->samplePayload,
         );
@@ -322,7 +322,7 @@ final class ClientAttestationPopFactoryTest extends TestCase
 
     public function testRefusesAPopOfAnotherClientThanTheAttestationsEvenWithTheRightKey(): void
     {
-        $clientInstanceKey = JWKFactory::createECKey('P-256');
+        $clientInstanceKey = (new JWKFactory())->ec('P-256');
         $clientAttestation = $this->attestation($clientInstanceKey, 'https://other-client.example.org');
 
         $pop = $this->sut()->fromData(
@@ -340,10 +340,10 @@ final class ClientAttestationPopFactoryTest extends TestCase
 
     public function testRefusesAPopWhoseAlgorithmTheBoundKeyCanNotBeUsedWith(): void
     {
-        $clientAttestation = $this->attestation(JWKFactory::createECKey('P-256'));
+        $clientAttestation = $this->attestation((new JWKFactory())->ec('P-256'));
 
         $pop = $this->sut()->fromData(
-            new JwkDecorator(JWKFactory::createECKey('P-384')),
+            new JwkDecorator((new JWKFactory())->ec('P-384')),
             SignatureAlgorithmEnum::ES384,
             $this->samplePayload,
         );
@@ -357,7 +357,7 @@ final class ClientAttestationPopFactoryTest extends TestCase
 
     public function testTheTypeHeaderCanNotBeOverridden(): void
     {
-        $key = JWKFactory::createECKey('P-256');
+        $key = (new JWKFactory())->ec('P-256');
         $sut = $this->sut();
 
         $pop = $sut->fromData(
@@ -387,7 +387,7 @@ final class ClientAttestationPopFactoryTest extends TestCase
         $this->expectExceptionMessage('No JWT ID claim found.');
 
         $this->sut()->fromData(
-            new JwkDecorator(JWKFactory::createECKey('P-256')),
+            new JwkDecorator((new JWKFactory())->ec('P-256')),
             SignatureAlgorithmEnum::ES256,
             $this->samplePayload,
         );
@@ -396,7 +396,7 @@ final class ClientAttestationPopFactoryTest extends TestCase
 
     public function testRefusesAPopWithATamperedPayload(): void
     {
-        $key = JWKFactory::createECKey('P-256');
+        $key = (new JWKFactory())->ec('P-256');
         $sut = $this->sut();
 
         $token = $sut->fromData(new JwkDecorator($key), SignatureAlgorithmEnum::ES256, $this->samplePayload)
@@ -420,7 +420,7 @@ final class ClientAttestationPopFactoryTest extends TestCase
 
     public function testAnUnsupportedAlgorithmIsAFailedVerificationWithTheClientAttestation(): void
     {
-        $clientInstanceKey = JWKFactory::createECKey('P-384');
+        $clientInstanceKey = (new JWKFactory())->ec('P-384');
         $clientAttestation = $this->attestation($clientInstanceKey);
 
         $token = $this->sut()->fromData(
@@ -443,7 +443,7 @@ final class ClientAttestationPopFactoryTest extends TestCase
 
     public function testFromTokenRefusesAJwtOfAnotherType(): void
     {
-        $token = $this->attestation(JWKFactory::createECKey('P-256'))->getToken();
+        $token = $this->attestation((new JWKFactory())->ec('P-256'))->getToken();
 
         $this->expectException(JwsException::class);
         $this->expectExceptionMessage('Invalid Type header claim');
@@ -463,7 +463,7 @@ final class ClientAttestationPopFactoryTest extends TestCase
     public function testTheLeewayIsTheFactorys(): void
     {
         $this->samplePayload['iat'] = time() + 30;
-        $key = new JwkDecorator(JWKFactory::createECKey('P-256'));
+        $key = new JwkDecorator((new JWKFactory())->ec('P-256'));
 
         $this->assertInstanceOf(
             ClientAttestationPop::class,

@@ -167,7 +167,7 @@ final class CoseSign1FactoryTest extends TestCase
     #[TestWith(['P-521', CoseAlgorithmEnum::ES512])]
     public function testSignsWithTheAlgorithmOfTheCurve(string $curve, CoseAlgorithmEnum $algorithm): void
     {
-        $key = new JwkDecorator(JWKFactory::createECKey($curve));
+        $key = new JwkDecorator((new JWKFactory())->ec($curve));
         $message = $this->cose->coseSign1Factory()->sign('payload', $key);
         $received = $this->sendAndVerify($message, $key);
 
@@ -294,7 +294,7 @@ final class CoseSign1FactoryTest extends TestCase
      */
     public function testDoesNotSignWithAKeyWhosePartsDoNotBelongTogether(): void
     {
-        $other = JWKFactory::createECKey('P-256');
+        $other = (new JWKFactory())->ec('P-256');
         $key = new JwkDecorator(
             new JWK([...CoseVectors::P256_KEY, 'd' => $other->get('d')]),
         );

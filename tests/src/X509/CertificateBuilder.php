@@ -58,7 +58,7 @@ final class CertificateBuilder
      */
     public static function privateJwk(PrivateKeyInfo $key): array
     {
-        return JWKFactory::createFromKey($key->toPEM()->string())->all();
+        return (new JWKFactory())->fromKey($key->toPEM()->string())->all();
     }
 
 

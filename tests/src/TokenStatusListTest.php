@@ -180,7 +180,7 @@ final class TokenStatusListTest extends TestCase
     public function testCanIssueAndResolveStatus(): void
     {
         $sut = $this->sut();
-        $key = JWKFactory::createECKey('P-256');
+        $key = (new JWKFactory())->ec('P-256');
         $signingKey = new JwkDecorator($key);
 
         $statusList = $sut->statusListFactory()->fromEntries(
@@ -240,7 +240,7 @@ final class TokenStatusListTest extends TestCase
     public function testRejectsTokenWithMismatchedSubject(): void
     {
         $sut = $this->sut();
-        $key = JWKFactory::createECKey('P-256');
+        $key = (new JWKFactory())->ec('P-256');
 
         $issuedToken = $sut->statusListTokenFactory()->forStatusList(
             $sut->statusListFactory()->forCapacity(1024, 1),
@@ -271,7 +271,7 @@ final class TokenStatusListTest extends TestCase
         $issuedToken = $sut->statusListTokenFactory()->forStatusList(
             $sut->statusListFactory()->forCapacity(1024, 1),
             self::URI,
-            new JwkDecorator(JWKFactory::createECKey('P-256')),
+            new JwkDecorator((new JWKFactory())->ec('P-256')),
             SignatureAlgorithmEnum::ES256,
         );
 
@@ -280,7 +280,7 @@ final class TokenStatusListTest extends TestCase
         $sut->statusResolver()->resolveWithToken(
             $sut->statusReferenceFactory()->build(self::URI, 0),
             $sut->statusListTokenFactory()->fromToken($issuedToken->getToken()),
-            ['keys' => [JWKFactory::createECKey('P-256')->toPublic()->jsonSerialize()]],
+            ['keys' => [(new JWKFactory())->ec('P-256')->toPublic()->jsonSerialize()]],
             128,
         );
     }
@@ -292,7 +292,7 @@ final class TokenStatusListTest extends TestCase
     public function testRejectsOutOfRangeIndex(): void
     {
         $sut = $this->sut();
-        $key = JWKFactory::createECKey('P-256');
+        $key = (new JWKFactory())->ec('P-256');
 
         $issuedToken = $sut->statusListTokenFactory()->forStatusList(
             $sut->statusListFactory()->forCapacity(1024, 1),

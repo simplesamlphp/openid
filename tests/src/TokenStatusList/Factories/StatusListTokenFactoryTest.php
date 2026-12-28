@@ -85,7 +85,7 @@ final class StatusListTokenFactoryTest extends TestCase
     {
         $this->helpers = new Helpers();
         $this->statusListFactory = new StatusListFactory($this->helpers);
-        $this->signingKey = new JwkDecorator(JWKFactory::createECKey('P-256'));
+        $this->signingKey = new JwkDecorator((new JWKFactory())->ec('P-256'));
     }
 
 

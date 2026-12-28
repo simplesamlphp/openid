@@ -149,19 +149,19 @@ final class DpopProofFactoryTest extends TestCase
     public static function signingKeyProvider(): \Iterator
     {
         yield 'ES256 with P-256' => [
-            static fn(): JWK => JWKFactory::createECKey('P-256', ['kid' => 'k1', 'use' => 'sig']),
+            static fn(): JWK => (new JWKFactory())->ec('P-256', ['kid' => 'k1', 'use' => 'sig']),
             SignatureAlgorithmEnum::ES256,
         ];
         yield 'ES384 with P-384' => [
-            static fn(): JWK => JWKFactory::createECKey('P-384'),
+            static fn(): JWK => (new JWKFactory())->ec('P-384'),
             SignatureAlgorithmEnum::ES384,
         ];
         yield 'PS256 with RSA 2048' => [
-            static fn(): JWK => JWKFactory::createRSAKey(2048),
+            static fn(): JWK => (new JWKFactory())->rsa(2048),
             SignatureAlgorithmEnum::PS256,
         ];
         yield 'EdDSA with Ed25519' => [
-            static fn(): JWK => JWKFactory::createOKPKey('Ed25519'),
+            static fn(): JWK => (new JWKFactory())->okp('Ed25519'),
             SignatureAlgorithmEnum::EdDSA,
         ];
     }
@@ -212,7 +212,7 @@ final class DpopProofFactoryTest extends TestCase
     {
         // A key whose metadata says it signs, as a private key's would: copied into the proof, "key_ops" would
         // forbid verifying with it.
-        $key = JWKFactory::createECKey(
+        $key = (new JWKFactory())->ec(
             'P-256',
             ['kid' => 'k1', 'use' => 'sig', 'key_ops' => ['sign'], 'alg' => 'ES256'],
         );
@@ -229,7 +229,7 @@ final class DpopProofFactoryTest extends TestCase
 
     public function testTheSigningKeysMetadataIsNotLookedAt(): void
     {
-        $key = JWKFactory::createECKey('P-256', ['kid' => null, 'x5c' => 'abc', 'ext' => 'true']);
+        $key = (new JWKFactory())->ec('P-256', ['kid' => null, 'x5c' => 'abc', 'ext' => 'true']);
         $sut = $this->sut();
 
         $dpopProof = $sut->fromData(new JwkDecorator($key), SignatureAlgorithmEnum::ES256, $this->samplePayload);
@@ -242,7 +242,7 @@ final class DpopProofFactoryTest extends TestCase
 
     public function testTheProofCarriesNoPrivateKeyMaterial(): void
     {
-        $key = JWKFactory::createRSAKey(2048);
+        $key = (new JWKFactory())->rsa(2048);
 
         $token = $this->sut()->fromData(new JwkDecorator($key), SignatureAlgorithmEnum::RS256, $this->samplePayload)
             ->getToken();
@@ -258,8 +258,8 @@ final class DpopProofFactoryTest extends TestCase
 
     public function testTheTypeAndKeyHeadersCanNotBeOverridden(): void
     {
-        $key = JWKFactory::createECKey('P-256');
-        $otherKey = JWKFactory::createECKey('P-256');
+        $key = (new JWKFactory())->ec('P-256');
+        $otherKey = (new JWKFactory())->ec('P-256');
 
         $dpopProof = $this->sut()->fromData(
             new JwkDecorator($key),
@@ -280,7 +280,7 @@ final class DpopProofFactoryTest extends TestCase
         $this->expectExceptionMessage('The signing key has no public key a DPoP proof can carry.');
 
         $this->sut()->fromData(
-            new JwkDecorator(JWKFactory::createOctKey(256)),
+            new JwkDecorator((new JWKFactory())->oct(256)),
             SignatureAlgorithmEnum::ES256,
             $this->samplePayload,
         );
@@ -293,7 +293,7 @@ final class DpopProofFactoryTest extends TestCase
         $this->expectExceptionMessage('RSA key of 1024 bits is shorter than the 2048 bits RS256 requires');
 
         $this->sut()->fromData(
-            new JwkDecorator(JWKFactory::createRSAKey(1024)),
+            new JwkDecorator((new JWKFactory())->rsa(1024)),
             SignatureAlgorithmEnum::RS256,
             $this->samplePayload,
         );
@@ -308,7 +308,7 @@ final class DpopProofFactoryTest extends TestCase
         $this->expectExceptionMessage('No HTTP URI claim found.');
 
         $this->sut()->fromData(
-            new JwkDecorator(JWKFactory::createECKey('P-256')),
+            new JwkDecorator((new JWKFactory())->ec('P-256')),
             SignatureAlgorithmEnum::ES256,
             $this->samplePayload,
         );
@@ -317,8 +317,8 @@ final class DpopProofFactoryTest extends TestCase
 
     public function testRefusesAProofSignedWithAnotherKeyThanTheOneItCarries(): void
     {
-        $key = JWKFactory::createECKey('P-256');
-        $otherKey = JWKFactory::createECKey('P-256');
+        $key = (new JWKFactory())->ec('P-256');
+        $otherKey = (new JWKFactory())->ec('P-256');
 
         // Signed with one key, while the header names another: what a proof would look like if a key it does not
         // hold were claimed.
@@ -345,7 +345,7 @@ final class DpopProofFactoryTest extends TestCase
     public function testRefusesAProofWithATamperedPayload(): void
     {
         $token = $this->sut()->fromData(
-            new JwkDecorator(JWKFactory::createECKey('P-256')),
+            new JwkDecorator((new JWKFactory())->ec('P-256')),
             SignatureAlgorithmEnum::ES256,
             $this->samplePayload,
         )->getToken();
@@ -366,7 +366,7 @@ final class DpopProofFactoryTest extends TestCase
     public function testVerificationUsesTheFactorysAlgorithms(): void
     {
         $token = $this->sut()->fromData(
-            new JwkDecorator(JWKFactory::createECKey('P-384')),
+            new JwkDecorator((new JWKFactory())->ec('P-384')),
             SignatureAlgorithmEnum::ES384,
             $this->samplePayload,
         )->getToken();
@@ -381,7 +381,7 @@ final class DpopProofFactoryTest extends TestCase
 
     public function testFromTokenRefusesAJwtOfAnotherType(): void
     {
-        $key = JWKFactory::createECKey('P-256');
+        $key = (new JWKFactory())->ec('P-256');
 
         $jwsDecorator = $this->jwsDecoratorBuilder(SignatureAlgorithmEnum::ES256)->fromData(
             new JwkDecorator($key),
@@ -402,7 +402,7 @@ final class DpopProofFactoryTest extends TestCase
     public function testTheLeewayIsTheFactorys(): void
     {
         $this->samplePayload['iat'] = time() + 30;
-        $key = new JwkDecorator(JWKFactory::createECKey('P-256'));
+        $key = new JwkDecorator((new JWKFactory())->ec('P-256'));
 
         $this->assertInstanceOf(
             DpopProof::class,

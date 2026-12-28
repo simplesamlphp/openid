@@ -226,7 +226,7 @@ final class CoseKeyFactoryTest extends TestCase
         yield 'an algorithm for encryption' => [[...CoseVectors::P256_KEY, 'alg' => 'ECDH-ES']];
         yield 'EC with an Ed25519 algorithm name' => [[...CoseVectors::P256_KEY, 'alg' => 'Ed25519']];
         yield 'an RSA key' => [
-            JWKFactory::createRSAKey(2048)->toPublic()->all(),
+            (new JWKFactory())->rsa(2048)->toPublic()->all(),
         ];
         yield 'an Ed448 key' => [
             ['kty' => 'OKP', 'crv' => 'Ed448', 'x' => self::base64Url(str_repeat("\1", 57))],
@@ -279,7 +279,7 @@ final class CoseKeyFactoryTest extends TestCase
     public function testComputesThePublicKeyOfAPrivateOne(string $curve): void
     {
         /** @var array<string,mixed> $jwk */
-        $jwk = JWKFactory::createECKey($curve, ['use' => 'sig', 'key_ops' => ['sign'], 'kid' => 'some'])->all();
+        $jwk = (new JWKFactory())->ec($curve, ['use' => 'sig', 'key_ops' => ['sign'], 'kid' => 'some'])->all();
 
         $this->assertSame(
             ['kty' => 'EC', 'crv' => $curve, 'x' => $jwk['x'], 'y' => $jwk['y']],
@@ -311,7 +311,7 @@ final class CoseKeyFactoryTest extends TestCase
 
         do {
             /** @var array<string,string> $jwk */
-            $jwk = JWKFactory::createECKey('P-521')->all();
+            $jwk = (new JWKFactory())->ec('P-521')->all();
         } while ($base64Url->decode($jwk['x'])[0] !== "\0" || $base64Url->decode($jwk['y'])[0] !== "\0");
 
         $key = self::sut()->fromPrivateJwk($jwk);
@@ -328,7 +328,7 @@ final class CoseKeyFactoryTest extends TestCase
     {
         $jwk = [...CoseVectors::P256_KEY, 'd' => CoseVectors::P256_PRIVATE];
         /** @var array<string,string> $other */
-        $other = JWKFactory::createECKey('P-256')->all();
+        $other = (new JWKFactory())->ec('P-256')->all();
         $order = gmp_init('ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551', 16);
         // The generator, the public key of the private key 1, which the order plus 1 is another spelling of.
         $generator = [
@@ -354,7 +354,7 @@ final class CoseKeyFactoryTest extends TestCase
         yield 'a key for verifying alone' => [[...$jwk, 'key_ops' => ['verify']], '"sign"'];
         yield 'an encryption key' => [[...$jwk, 'use' => 'enc'], '"use"'];
         yield 'the algorithm of another curve' => [[...$jwk, 'alg' => 'ES512'], '"alg"'];
-        yield 'an RSA key' => [JWKFactory::createRSAKey(2048)->all(), 'JWK'];
+        yield 'an RSA key' => [(new JWKFactory())->rsa(2048)->all(), 'JWK'];
         yield 'a symmetric key' => [['kty' => 'oct', 'k' => 'AQ'], 'JWK'];
     }
 

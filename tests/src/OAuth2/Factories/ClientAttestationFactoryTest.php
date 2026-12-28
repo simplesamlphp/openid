@@ -83,7 +83,7 @@ final class ClientAttestationFactoryTest extends TestCase
     {
         $this->helpers = new Helpers();
 
-        $this->clientInstanceKey = JWKFactory::createECKey('P-256');
+        $this->clientInstanceKey = (new JWKFactory())->ec('P-256');
 
         $this->samplePayload = [
             'iss' => 'https://attester.example.com',
@@ -151,19 +151,19 @@ final class ClientAttestationFactoryTest extends TestCase
     public static function signingKeyProvider(): \Iterator
     {
         yield 'ES256 with P-256' => [
-            static fn(): JWK => JWKFactory::createECKey('P-256', ['kid' => 'k1', 'use' => 'sig']),
+            static fn(): JWK => (new JWKFactory())->ec('P-256', ['kid' => 'k1', 'use' => 'sig']),
             SignatureAlgorithmEnum::ES256,
         ];
         yield 'ES384 with P-384' => [
-            static fn(): JWK => JWKFactory::createECKey('P-384'),
+            static fn(): JWK => (new JWKFactory())->ec('P-384'),
             SignatureAlgorithmEnum::ES384,
         ];
         yield 'PS256 with RSA 2048' => [
-            static fn(): JWK => JWKFactory::createRSAKey(2048),
+            static fn(): JWK => (new JWKFactory())->rsa(2048),
             SignatureAlgorithmEnum::PS256,
         ];
         yield 'EdDSA with Ed25519' => [
-            static fn(): JWK => JWKFactory::createOKPKey('Ed25519'),
+            static fn(): JWK => (new JWKFactory())->okp('Ed25519'),
             SignatureAlgorithmEnum::EdDSA,
         ];
     }
@@ -212,7 +212,7 @@ final class ClientAttestationFactoryTest extends TestCase
 
     public function testTheTypeHeaderCanNotBeOverridden(): void
     {
-        $key = JWKFactory::createECKey('P-256');
+        $key = (new JWKFactory())->ec('P-256');
         $sut = $this->sut();
 
         $clientAttestation = $sut->fromData(
@@ -240,7 +240,7 @@ final class ClientAttestationFactoryTest extends TestCase
         $sut = $this->sut();
 
         $clientAttestation = $sut->fromData(
-            new JwkDecorator(JWKFactory::createECKey('P-256')),
+            new JwkDecorator((new JWKFactory())->ec('P-256')),
             SignatureAlgorithmEnum::ES256,
             $this->samplePayload,
             ['x5c' => $x5c],
@@ -259,7 +259,7 @@ final class ClientAttestationFactoryTest extends TestCase
         $this->expectExceptionMessage('No Subject claim found.');
 
         $this->sut()->fromData(
-            new JwkDecorator(JWKFactory::createECKey('P-256')),
+            new JwkDecorator((new JWKFactory())->ec('P-256')),
             SignatureAlgorithmEnum::ES256,
             $this->samplePayload,
         );
@@ -274,7 +274,7 @@ final class ClientAttestationFactoryTest extends TestCase
         $this->expectExceptionMessage('not part of a public EC key (cnf)');
 
         $this->sut()->fromData(
-            new JwkDecorator(JWKFactory::createECKey('P-256')),
+            new JwkDecorator((new JWKFactory())->ec('P-256')),
             SignatureAlgorithmEnum::ES256,
             $this->samplePayload,
         );
@@ -289,7 +289,7 @@ final class ClientAttestationFactoryTest extends TestCase
         $this->expectExceptionMessage('Expiration Time claim');
 
         $this->sut()->fromData(
-            new JwkDecorator(JWKFactory::createECKey('P-256')),
+            new JwkDecorator((new JWKFactory())->ec('P-256')),
             SignatureAlgorithmEnum::ES256,
             $this->samplePayload,
         );
@@ -299,7 +299,7 @@ final class ClientAttestationFactoryTest extends TestCase
     public function testRefusesASignatureOfAnotherKeyThanTheAttesters(): void
     {
         $clientAttestation = $this->sut()->fromData(
-            new JwkDecorator(JWKFactory::createECKey('P-256')),
+            new JwkDecorator((new JWKFactory())->ec('P-256')),
             SignatureAlgorithmEnum::ES256,
             $this->samplePayload,
         );
@@ -307,13 +307,13 @@ final class ClientAttestationFactoryTest extends TestCase
         $this->expectException(JwsException::class);
         $this->expectExceptionMessage('Could not verify JWS signature.');
 
-        $clientAttestation->verifyWithKeySet(['keys' => [JWKFactory::createECKey('P-256')->toPublic()->all()]]);
+        $clientAttestation->verifyWithKeySet(['keys' => [(new JWKFactory())->ec('P-256')->toPublic()->all()]]);
     }
 
 
     public function testRefusesAnAttestationWithATamperedPayload(): void
     {
-        $key = JWKFactory::createECKey('P-256');
+        $key = (new JWKFactory())->ec('P-256');
         $sut = $this->sut();
 
         $token = $sut->fromData(new JwkDecorator($key), SignatureAlgorithmEnum::ES256, $this->samplePayload)
@@ -337,7 +337,7 @@ final class ClientAttestationFactoryTest extends TestCase
 
     public function testFromTokenRefusesAJwtOfAnotherType(): void
     {
-        $key = JWKFactory::createECKey('P-256');
+        $key = (new JWKFactory())->ec('P-256');
 
         $jwsDecorator = $this->jwsDecoratorBuilder(SignatureAlgorithmEnum::ES256)->fromData(
             new JwkDecorator($key),
@@ -366,7 +366,7 @@ final class ClientAttestationFactoryTest extends TestCase
     public function testTheLeewayIsTheFactorys(): void
     {
         $this->samplePayload['exp'] = time() - 30;
-        $key = new JwkDecorator(JWKFactory::createECKey('P-256'));
+        $key = new JwkDecorator((new JWKFactory())->ec('P-256'));
 
         $this->assertInstanceOf(
             ClientAttestation::class,

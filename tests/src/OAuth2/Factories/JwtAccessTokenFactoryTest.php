@@ -79,7 +79,7 @@ final class JwtAccessTokenFactoryTest extends TestCase
     protected function setUp(): void
     {
         $this->helpers = new Helpers();
-        $this->signingKey = new JwkDecorator(JWKFactory::createECKey('P-256', ['kid' => 'RjEwOwOA']));
+        $this->signingKey = new JwkDecorator((new JWKFactory())->ec('P-256', ['kid' => 'RjEwOwOA']));
 
         $this->samplePayload = [
             'iss' => 'https://authorization-server.example.com/',
@@ -205,7 +205,7 @@ final class JwtAccessTokenFactoryTest extends TestCase
             [],
         )->getToken();
 
-        $otherKey = JWKFactory::createECKey('P-256');
+        $otherKey = (new JWKFactory())->ec('P-256');
 
         $this->expectException(JwsException::class);
         $this->expectExceptionMessage('Could not verify JWS signature.');

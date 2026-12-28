@@ -162,7 +162,7 @@ final class OAuth2Test extends TestCase
     {
         // The default algorithm, RS256, and the default leeway, a minute.
         $oAuth2 = $this->sut();
-        $signingKey = new JwkDecorator(JWKFactory::createRSAKey(2048));
+        $signingKey = new JwkDecorator((new JWKFactory())->rsa(2048));
         $payload = [
             'jti' => '-BwC3ESc6acc2lTc',
             'htm' => 'POST',
@@ -201,14 +201,14 @@ final class OAuth2Test extends TestCase
     public function testAClientAttestationFactoryHoldsAttestationsToItsOwnLeeway(): void
     {
         $oAuth2 = $this->sut();
-        $signingKey = new JwkDecorator(JWKFactory::createRSAKey(2048));
+        $signingKey = new JwkDecorator((new JWKFactory())->rsa(2048));
         $payload = [
             'iss' => 'https://attester.example.org',
             'sub' => 'https://wallet.example.org',
             'exp' => time() + 300,
             'nbf' => time() + 30,
             'cnf' => ['jwk' => $oAuth2->helpers()->jwk()->getRequiredMembers(
-                JWKFactory::createECKey('P-256')->toPublic()->all(),
+                (new JWKFactory())->ec('P-256')->toPublic()->all(),
             )],
         ];
 
@@ -228,7 +228,7 @@ final class OAuth2Test extends TestCase
     public function testAClientAttestationPopFactoryHoldsPopsToItsOwnLeeway(): void
     {
         $oAuth2 = $this->sut();
-        $signingKey = new JwkDecorator(JWKFactory::createRSAKey(2048));
+        $signingKey = new JwkDecorator((new JWKFactory())->rsa(2048));
         $payload = [
             'iss' => 'https://wallet.example.org',
             'aud' => 'https://as.example.org',
