@@ -20,6 +20,15 @@ use stdClass;
 class ConstraintsClaimValue implements JsonSerializable
 {
     /**
+     * The allowed types as keys. Every type of the subject of a Trust Chain is looked up here, and how many there are
+     * of either is up to other parties.
+     *
+     * @var array<array-key,int>
+     */
+    protected readonly array $allowedEntityTypePositions;
+
+
+    /**
      * @param ?int $maxPathLength Null if not constrained.
      * @param ?list<non-empty-string> $allowedEntityTypes Null if any Entity Type is allowed. With an empty array, only
      * "federation_entity" is.
@@ -37,7 +46,9 @@ class ConstraintsClaimValue implements JsonSerializable
 
         // Section 6.2.3: "The federation_entity Entity Type Identifier [...] is always allowed and MUST NOT be
         // included in the constraint."
-        if (in_array(EntityTypesEnum::FederationEntity->value, $this->allowedEntityTypes ?? [], true)) {
+        $this->allowedEntityTypePositions = array_flip($this->allowedEntityTypes ?? []);
+
+        if (isset($this->allowedEntityTypePositions[EntityTypesEnum::FederationEntity->value])) {
             throw new InvalidValueException('The allowed_entity_types constraint includes federation_entity.');
         }
     }
@@ -80,11 +91,16 @@ class ConstraintsClaimValue implements JsonSerializable
     }
 
 
-    public function allowsEntityType(EntityTypesEnum $entityType): bool
+    /**
+     * @param \SimpleSAML\OpenID\Codebooks\EntityTypesEnum|string $entityType The identifier, if there is no case.
+     */
+    public function allowsEntityType(EntityTypesEnum|string $entityType): bool
     {
+        $entityTypeId = is_string($entityType) ? $entityType : $entityType->value;
+
         return is_null($this->allowedEntityTypes) ||
-        $entityType === EntityTypesEnum::FederationEntity ||
-        in_array($entityType->value, $this->allowedEntityTypes, true);
+        $entityTypeId === EntityTypesEnum::FederationEntity->value ||
+        isset($this->allowedEntityTypePositions[$entityTypeId]);
     }
 
 

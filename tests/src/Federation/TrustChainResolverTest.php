@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\SimpleCache\CacheInterface;
@@ -20,10 +21,16 @@ use SimpleSAML\OpenID\Federation\EntityStatementFetcher;
 use SimpleSAML\OpenID\Federation\Factories\TrustChainBagFactory;
 use SimpleSAML\OpenID\Federation\Factories\TrustChainFactory;
 use SimpleSAML\OpenID\Federation\TrustChain;
+use SimpleSAML\OpenID\Federation\TrustChainBag;
 use SimpleSAML\OpenID\Federation\TrustChainResolver;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(TrustChainResolver::class)]
 #[UsesClass(CacheDecorator::class)]
+#[UsesClass(DateIntervalDecorator::class)]
+#[UsesClass(TrustChainBagFactory::class)]
+#[UsesClass(TrustChainBag::class)]
+#[UsesClass(ValueFormatter::class)]
 final class TrustChainResolverTest extends TestCase
 {
     protected MockObject $entityStatementFetcherMock;
@@ -103,12 +110,34 @@ final class TrustChainResolverTest extends TestCase
     }
 
 
-    protected function trustChain(string $leaf, string $trustAnchor): TrustChain
+    /**
+     * @param string[] $authorityHints
+     */
+    protected function configuration(string $entityId, array $authorityHints): EntityStatement
     {
+        $configuration = $this->createStub(EntityStatement::class);
+        $configuration->method('getIssuer')->willReturn($entityId);
+        $configuration->method('getSubject')->willReturn($entityId);
+        $configuration->method('getAuthorityHints')->willReturn($authorityHints);
+
+        return $configuration;
+    }
+
+
+    /**
+     * @param string[] $tokens
+     */
+    protected function trustChain(
+        string $leaf,
+        string $trustAnchor,
+        array $tokens = ['token'],
+        int $expirationTime = PHP_INT_MAX,
+    ): TrustChain&Stub {
         $trustChain = $this->createStub(TrustChain::class);
         $trustChain->method('getResolvedLeaf')->willReturn($this->statement($leaf, $leaf));
         $trustChain->method('getResolvedTrustAnchor')->willReturn($this->statement($trustAnchor, $trustAnchor));
-        $trustChain->method('jsonSerialize')->willReturn(['token']);
+        $trustChain->method('jsonSerialize')->willReturn($tokens);
+        $trustChain->method('getResolvedExpirationTime')->willReturn($expirationTime);
 
         return $trustChain;
     }
@@ -116,8 +145,9 @@ final class TrustChainResolverTest extends TestCase
 
     /**
      * @param array<string,mixed> $entries
+     * @param int[] $ttls Populated with the TTL of each entry which is set.
      */
-    protected function cacheDecorator(array $entries = []): CacheDecorator
+    protected function cacheDecorator(array $entries = [], array &$ttls = []): CacheDecorator
     {
         $cache = $this->createStub(CacheInterface::class);
         $cache->method('get')->willReturnCallback(
@@ -126,8 +156,9 @@ final class TrustChainResolverTest extends TestCase
             },
         );
         $cache->method('set')->willReturnCallback(
-            function (string $key, mixed $value) use (&$entries): bool {
+            function (string $key, mixed $value, int $ttl) use (&$entries, &$ttls): bool {
                 $entries[$key] = $value;
+                $ttls[] = $ttl;
                 return true;
             },
         );
@@ -299,6 +330,18 @@ final class TrustChainResolverTest extends TestCase
     }
 
 
+    public function testAnAuthorityHintWhichIsThereTwiceIsFollowedOnce(): void
+    {
+        $configurations = ['l' => $this->configuration('l', ['t', 't']), 't' => $this->configuration('t', [])];
+        $this->entityStatementFetcherMock->expects($this->exactly(2))->method('fromCacheOrWellKnownEndpoint')
+            ->willReturnCallback(static fn(string $entityId): EntityStatement => $configurations[$entityId]);
+
+        // So it counts once too.
+        $sut = $this->sut(maxAuthorityHints: 1);
+        $this->assertSame([$configurations], $sut->getConfigurationChains('l', ['t']));
+    }
+
+
     public function testCanBailOnMaxAuthorityHintsRule(): void
     {
         $sut = $this->sut(maxAuthorityHints: 1);
@@ -376,7 +419,8 @@ final class TrustChainResolverTest extends TestCase
         $this->trustChainFactoryMock->expects($this->once())->method('forTrustAnchor');
 
         $this->trustChainBagFactoryMock->expects($this->once())->method('build');
-        $this->cacheDecoratorMock->expects($this->once())->method('set');
+        // It is the Entity Configuration, which is cached on its own.
+        $this->cacheDecoratorMock->expects($this->never())->method('set');
 
         $this->sut()->for('t', ['t']);
     }
@@ -387,8 +431,8 @@ final class TrustChainResolverTest extends TestCase
         $this->cacheDecoratorMock
             ->expects($this->once())
             ->method('get')
-            ->with(null, 'openid.federation.trust-chain', 'l', 't')
-            ->willReturn(['token']);
+            ->with(null, 'openid.federation.trust-chains', 'l', 't')
+            ->willReturn([['token']]);
 
         $this->trustChainFactoryMock
             ->expects($this->once())
@@ -419,10 +463,393 @@ final class TrustChainResolverTest extends TestCase
     }
 
 
+    public function testUsesAllTheTrustChainsItCached(): void
+    {
+        // The leaf has two superiors, and both are under the Trust Anchor.
+        $configurations = [
+            'l' => $this->configuration('l', ['i', 'j']),
+            'i' => $this->configuration('i', ['t']),
+            'j' => $this->configuration('j', ['t']),
+            't' => $this->configuration('t', []),
+        ];
+        $this->entityStatementFetcherMock->expects($this->exactly(5))->method('fromCacheOrWellKnownEndpoint')
+            ->willReturnCallback(static fn(string $entityId): EntityStatement => $configurations[$entityId]);
+        $now = time();
+        $this->trustChainFactoryMock->expects($this->exactly(2))->method('fromStatements')
+            ->willReturnOnConsecutiveCalls(
+                $this->trustChain('l', 't', ['first'], $now + 1000),
+                $this->trustChain('l', 't', ['second'], $now + 100),
+            );
+        $cachedChains = [$this->trustChain('l', 't'), $this->trustChain('l', 't')];
+        $this->trustChainFactoryMock->expects($this->exactly(2))->method('fromTokens')
+            ->willReturnCallback(fn(string $token): TrustChain => $cachedChains[$token === 'first' ? 0 : 1]);
+
+        $ttls = [];
+        $sut = $this->sut(
+            trustChainBagFactory: new TrustChainBagFactory(),
+            maxCacheDurationDecorator: new DateIntervalDecorator(new \DateInterval('PT500S')),
+            cacheDecorator: $this->cacheDecorator(ttls: $ttls),
+        );
+
+        $this->assertCount(2, $sut->for('l', ['t'])->getAll());
+        $this->assertSame($cachedChains, $sut->for('l', ['t'])->getAll());
+        // Kept until the first of them expires, and not kept longer because they are used.
+        $this->assertCount(1, $ttls);
+        $this->assertEqualsWithDelta(100, $ttls[0], 5);
+    }
+
+
+    public function testResolvesAnewIfOneOfTheCachedTrustChainsCanNotBeUsed(): void
+    {
+        $this->cacheDecoratorMock->method('get')->willReturn([['good'], ['bad']]);
+        $good = $this->trustChain('l', 't');
+        $this->trustChainFactoryMock->method('fromTokens')->willReturnCallback(
+            static fn(string $token): TrustChain => $token === 'good' ? $good : throw new TrustChainException('Bad.'),
+        );
+        $this->prepareFullConfigChainSample();
+        $resolved = $this->trustChain('l', 't');
+        $this->trustChainFactoryMock->expects($this->once())->method('fromStatements')->willReturn($resolved);
+
+        $this->assertSame(
+            [$resolved],
+            $this->sut(trustChainBagFactory: new TrustChainBagFactory())->for('l', ['t'])->getAll(),
+        );
+    }
+
+
+    /**
+     * One of the chains is gone, and it can be the one an application needs.
+     */
+    #[DataProvider('damagedCacheEntryProvider')]
+    public function testResolvesAnewIfTheCacheEntryIsDamaged(mixed $entry): void
+    {
+        $this->cacheDecoratorMock->method('get')->willReturn($entry);
+        $this->trustChainFactoryMock->expects($this->never())->method('fromTokens');
+        $this->prepareFullConfigChainSample();
+        $resolved = $this->trustChain('l', 't');
+        $this->trustChainFactoryMock->expects($this->once())->method('fromStatements')->willReturn($resolved);
+
+        $this->assertSame(
+            [$resolved],
+            $this->sut(trustChainBagFactory: new TrustChainBagFactory())->for('l', ['t'])->getAll(),
+        );
+    }
+
+
+    /**
+     * @return \Iterator<string, array{mixed}>
+     */
+    public static function damagedCacheEntryProvider(): \Iterator
+    {
+        yield 'a string' => ['token'];
+        yield 'no first chain' => [[1 => ['token']]];
+        yield 'a chain which is a string' => [['token']];
+        yield 'a chain without its first token' => [[[1 => 'token']]];
+        yield 'a chain with something else than a token' => [[['token', null]]];
+        yield 'a chain with a token which is not one' => [[[1]]];
+    }
+
+
+    /**
+     * The first of two chains expires while the second one is verified.
+     */
+    public function testResolvesAnewIfOneOfTheCachedTrustChainsExpiredMeanwhile(): void
+    {
+        $this->cacheDecoratorMock->method('get')->willReturn([['first'], ['second']]);
+        $expired = $this->trustChain('l', 't');
+        $expired->method('validateExpirationTime')->willThrowException(new TrustChainException('Too late.'));
+        $second = $this->trustChain('l', 't');
+        $this->trustChainFactoryMock->method('fromTokens')->willReturnCallback(
+            static fn(string $token): TrustChain => $token === 'first' ? $expired : $second,
+        );
+        $this->prepareFullConfigChainSample();
+        $resolved = $this->trustChain('l', 't');
+        $this->trustChainFactoryMock->expects($this->once())->method('fromStatements')->willReturn($resolved);
+
+        $this->assertSame(
+            [$resolved],
+            $this->sut(trustChainBagFactory: new TrustChainBagFactory())->for('l', ['t'])->getAll(),
+        );
+    }
+
+
+    /**
+     * The leaf names its superiors in another order than the caller names the Trust Anchors.
+     *
+     * @param string[] $cached
+     */
+    #[DataProvider('cachedTrustAnchorsProvider')]
+    public function testTheOrderOfTheTrustChainsDoesNotDependOnTheCache(array $cached): void
+    {
+        $configurations = [
+            'l' => $this->configuration('l', ['a', 'b']),
+            'a' => $this->configuration('a', []),
+            'b' => $this->configuration('b', []),
+        ];
+        $this->entityStatementFetcherMock->method('fromCacheOrWellKnownEndpoint')
+            ->willReturnCallback(static fn(string $entityId): EntityStatement => $configurations[$entityId]);
+        $trustChains = ['a' => $this->trustChain('l', 'a'), 'b' => $this->trustChain('l', 'b')];
+        $this->trustChainFactoryMock->method('fromStatements')->willReturnCallback(
+            static fn(EntityStatement ...$statements): TrustChain =>
+            $trustChains[$statements[array_key_last($statements)]->getIssuer()],
+        );
+        $this->trustChainFactoryMock->method('fromTokens')
+            ->willReturnCallback(static fn(string $token): TrustChain => $trustChains[$token]);
+        $this->cacheDecoratorMock->method('get')->willReturnCallback(
+            static fn(mixed $default, string $prefix, string $entityId, string $trustAnchorId): ?array =>
+            in_array($trustAnchorId, $cached, true) ? [[$trustAnchorId]] : null,
+        );
+
+        $this->assertSame(
+            [$trustChains['b'], $trustChains['a']],
+            $this->sut(trustChainBagFactory: new TrustChainBagFactory())->for('l', ['b', 'a'])->getAll(),
+        );
+    }
+
+
+    /**
+     * @return \Iterator<string, array{string[]}>
+     */
+    public static function cachedTrustAnchorsProvider(): \Iterator
+    {
+        yield 'none' => [[]];
+        yield 'all' => [['a', 'b']];
+        yield 'the first' => [['b']];
+        yield 'the second' => [['a']];
+    }
+
+
+    #[DataProvider('cacheWriteFailureProvider')]
+    public function testReturnsTheTrustChainsItCanNotCache(?\Exception $exception, string $message): void
+    {
+        $this->prepareFullConfigChainSample();
+        $resolved = $this->trustChain('l', 't');
+        $this->trustChainFactoryMock->method('fromStatements')->willReturn($resolved);
+        $this->cacheDecoratorMock->expects($this->once())->method('set')->willReturnCallback(
+            static fn(): bool => $exception instanceof \Exception ? throw $exception : false,
+        );
+        $this->loggerMock->expects($this->once())->method('warning')->with($this->stringContains($message));
+
+        $this->assertSame(
+            [$resolved],
+            $this->sut(trustChainBagFactory: new TrustChainBagFactory())->for('l', ['t'])->getAll(),
+        );
+    }
+
+
+    /**
+     * @return \Iterator<string, array{?\Exception, string}>
+     */
+    public static function cacheWriteFailureProvider(): \Iterator
+    {
+        yield 'an exception' => [new \Exception('Full.'), 'Full.'];
+        yield 'false' => [null, 'The cache did not take them.'];
+    }
+
+
+    /**
+     * The first of two Trust Anchors has its chain in the cache, which expires while the one of the other is resolved.
+     */
+    public function testLeavesOutATrustChainWhichExpiredWhileOthersWereResolved(): void
+    {
+        $this->cacheDecoratorMock->method('get')->willReturnCallback(
+            static fn(mixed $default, string $prefix, string $entityId, string $trustAnchorId): ?array =>
+            $trustAnchorId === 'cached' ? [['token']] : null,
+        );
+        $expired = $this->trustChain('l', 'cached');
+        $checks = 0;
+        // It is still valid when it is taken from the cache.
+        $expired->method('validateExpirationTime')->willReturnCallback(static function () use (&$checks): void {
+            if ($checks++ > 0) {
+                throw new TrustChainException('Too late.');
+            }
+        });
+        $this->trustChainFactoryMock->method('fromTokens')->willReturn($expired);
+        $this->prepareFullConfigChainSample();
+        $resolved = $this->trustChain('l', 't');
+        $this->trustChainFactoryMock->method('fromStatements')->willReturn($resolved);
+
+        $this->assertSame(
+            [$resolved],
+            $this->sut(trustChainBagFactory: new TrustChainBagFactory())->for('l', ['cached', 't'])->getAll(),
+        );
+        $this->assertSame(2, $checks);
+    }
+
+
+    /**
+     * There are two paths from the leaf to "b": through "i", and through "a", which is a Trust Anchor itself.
+     *
+     * @param \ArrayObject<string,mixed> $cache
+     * @return array{\Closure(string...): list<string>, \ArrayObject<string,mixed>}
+     */
+    private function resolverOfTwoPaths(
+        \ArrayObject $cache = new \ArrayObject(),
+        ?int $maxTrustChainDepth = null,
+        ?int $maxAuthorityHints = null,
+        ?int $maxTrustChainFetches = null,
+    ): array {
+        $configurations = [
+            'l' => $this->configuration('l', ['a', 'i']),
+            'a' => $this->configuration('a', ['b']),
+            'i' => $this->configuration('i', ['b']),
+            'b' => $this->configuration('b', []),
+        ];
+        $this->entityStatementFetcherMock->method('fromCacheOrWellKnownEndpoint')
+            ->willReturnCallback(static fn(string $entityId): EntityStatement => $configurations[$entityId]);
+        // The tokens of a chain are the issuers on its path.
+        $build = fn(string ...$issuers): TrustChain =>
+        $this->trustChain('l', $issuers[array_key_last($issuers)], array_values($issuers));
+        $this->trustChainFactoryMock->method('fromTokens')->willReturnCallback($build);
+        $this->trustChainFactoryMock->method('fromStatements')->willReturnCallback(
+            static fn(EntityStatement ...$statements): TrustChain =>
+            $build(...array_map(static fn(EntityStatement $statement): string => $statement->getIssuer(), $statements)),
+        );
+
+        $cacheMock = $this->createStub(CacheInterface::class);
+        $cacheMock->method('get')->willReturnCallback(
+            static fn(string $key, mixed $default): mixed => $cache[$key] ?? $default,
+        );
+        $cacheMock->method('set')->willReturnCallback(static function (string $key, mixed $value) use ($cache): bool {
+            $cache[$key] = $value;
+
+            return true;
+        });
+        $sut = $this->sut(
+            trustChainBagFactory: new TrustChainBagFactory(),
+            cacheDecorator: new CacheDecorator($cacheMock),
+            maxTrustChainDepth: $maxTrustChainDepth,
+            maxAuthorityHints: $maxAuthorityHints,
+            maxTrustChainFetches: $maxTrustChainFetches,
+        );
+
+        return [
+            static fn(string ...$trustAnchorIds): array => array_map(
+                static fn(TrustChain $trustChain): string => implode(' ', $trustChain->jsonSerialize()),
+                $sut->for('l', $trustAnchorIds)->getAll(),
+            ),
+            $cache,
+        ];
+    }
+
+
+    /**
+     * A path ends at the first Trust Anchor on it, so there is no chain to "b" through "a".
+     */
+    public function testTheTrustChainsFoundDoNotDependOnWhichOnesAreInTheCache(): void
+    {
+        [$resolve, $cache] = $this->resolverOfTwoPaths();
+        $expected = ['l a a', 'l i b b'];
+
+        $this->assertSame($expected, $resolve('a', 'b'));
+        $this->assertCount(2, $cache);
+
+        foreach (array_keys($cache->getArrayCopy()) as $key) {
+            $entry = $cache[$key];
+            unset($cache[$key]);
+            $this->assertSame($expected, $resolve('a', 'b'));
+            $this->assertSame($entry, $cache[$key]);
+        }
+    }
+
+
+    public function testTheTrustChainsFoundAreWithinTheLimitsOfTheResolverWhichIsAsked(): void
+    {
+        [$resolve, $cache] = $this->resolverOfTwoPaths();
+        $this->assertSame(['l a b b', 'l i b b'], $resolve('b'));
+        [$resolveWithShortChains] = $this->resolverOfTwoPaths($cache, 2);
+        $this->assertSame(['l a a'], $resolveWithShortChains('a'));
+
+        $others = [
+            $resolveWithShortChains,
+            $this->resolverOfTwoPaths($cache, maxAuthorityHints: 1)[0],
+            $this->resolverOfTwoPaths($cache, maxTrustChainFetches: 2)[0],
+        ];
+
+        foreach ($others as $index => $resolveWithinLimits) {
+            try {
+                $resolveWithinLimits('b');
+                $this->fail('Used the trust chains of a resolver with other limits: ' . $index);
+            } catch (TrustChainException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+
+    public function testATrustAnchorWhichIsNamedTwiceMakesNoDifference(): void
+    {
+        [$resolve] = $this->resolverOfTwoPaths();
+
+        // Neither when they are resolved nor when they come from the cache.
+        $this->assertSame(['l a b b', 'l i b b'], $resolve('b', 'b'));
+        $this->assertSame(['l a b b', 'l i b b'], $resolve('b', 'b'));
+    }
+
+
+    public function testTheTrustChainsFoundDoNotDependOnWhatWasCachedForOtherTrustAnchors(): void
+    {
+        [$resolve, $cache] = $this->resolverOfTwoPaths();
+
+        $this->assertSame(['l a a', 'l i b b'], $resolve('a', 'b'));
+        $this->assertSame(['l a b b', 'l i b b'], $resolve('b'));
+        $this->assertCount(3, $cache);
+
+        // The order of the Trust Anchors makes no difference to the chains, only to which come first.
+        $this->assertSame(['l i b b', 'l a a'], $resolve('b', 'a'));
+        $this->assertCount(3, $cache);
+    }
+
+
+    /**
+     * @param string[][] $cachedTrustChains
+     */
+    #[DataProvider('cachedTrustChainsProvider')]
+    public function testResolutionDeadlineIsCheckedAroundEachCachedTrustChain(array $cachedTrustChains): void
+    {
+        $this->cacheDecoratorMock->method('get')->willReturn($cachedTrustChains);
+
+        $sut = $this->getMockBuilder(TrustChainResolver::class)
+            ->setConstructorArgs($this->sutConstructorArgs(trustChainResolveTimeout: 10))
+            ->onlyMethods(['currentTimestamp'])
+            ->getMock();
+        $now = 1000.0;
+        $sut->method('currentTimestamp')->willReturnCallback(static function () use (&$now): float {
+            return $now;
+        });
+        // Building the first one takes all the time there is, and more.
+        $this->trustChainFactoryMock->expects($this->once())->method('fromTokens')->willReturnCallback(
+            function () use (&$now): TrustChain {
+                $now += 11.0;
+                return $this->trustChain('l', 't');
+            },
+        );
+        $this->entityStatementFetcherMock->expects($this->never())->method('fromCacheOrWellKnownEndpoint');
+
+        $this->expectException(TrustChainResolutionBudgetException::class);
+
+        $sut->for('l', ['t']);
+    }
+
+
+    /**
+     * @return \Iterator<string, array{string[][]}>
+     */
+    public static function cachedTrustChainsProvider(): \Iterator
+    {
+        yield 'another one left' => [[['first'], ['second']]];
+        yield 'none left' => [[['first']]];
+    }
+
+
     public function testDoesNotUseATrustChainCachedByAReleaseWhichDidNotCheckItsSubject(): void
     {
         // Such a release resolved a chain for one Entity, and cached it under the name of the one the chain is about.
-        $cacheDecorator = $this->cacheDecorator([CacheDecorator::keyFor('l', 't') => ['token']]);
+        // Later ones kept one chain where there can be more.
+        $cacheDecorator = $this->cacheDecorator([
+            CacheDecorator::keyFor('l', 't') => ['token'],
+            CacheDecorator::keyFor('openid.federation.trust-chain', 'l', 't') => ['token'],
+        ]);
         $this->prepareFullConfigChainSample();
 
         $this->trustChainFactoryMock->expects($this->never())->method('fromTokens');
@@ -446,7 +873,8 @@ final class TrustChainResolverTest extends TestCase
     #[DataProvider('otherCachedTrustChainProvider')]
     public function testDoesNotUseACachedTrustChainOtherThanTheOneAskedFor(string $leaf, string $trustAnchor): void
     {
-        $this->cacheDecoratorMock->method('get')->willReturn(['token']);
+        $this->cacheDecoratorMock->method('get')->willReturn([['token']]);
+        $this->cacheDecoratorMock->method('set')->willReturn(true);
         $this->trustChainFactoryMock->method('fromTokens')->willReturn($this->trustChain($leaf, $trustAnchor));
         $this->prepareFullConfigChainSample();
 

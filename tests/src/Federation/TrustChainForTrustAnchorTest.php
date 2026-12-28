@@ -210,7 +210,7 @@ final class TrustChainForTrustAnchorTest extends TestCase
     public function testRefusesAChainWhichEndsInAnotherTrustAnchor(): void
     {
         $this->expectException(TrustChainException::class);
-        $this->expectExceptionMessage('ends in https://other.example.org/, not in https://ta.example.org/');
+        $this->expectExceptionMessage('ends in "https://other.example.org/", not in "https://ta.example.org/"');
 
         (new Federation())->trustChainFactory()->fromTokensForTrustAnchor(
             self::TRUST_ANCHOR,

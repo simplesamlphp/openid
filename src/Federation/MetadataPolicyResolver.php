@@ -84,6 +84,7 @@ class MetadataPolicyResolver
 
 
     /**
+     * @param \SimpleSAML\OpenID\Codebooks\EntityTypesEnum|string $entityType The identifier, if there is no case.
      * @param array<array<string,array<string,array<string,mixed>>>> $metadataPolicies
      * @param string[] $criticalMetadataPolicyOperators
      * @return array<string,array<string,mixed>>
@@ -91,10 +92,12 @@ class MetadataPolicyResolver
      * @throws \SimpleSAML\OpenID\Exceptions\OpenIdException
      */
     public function for(
-        EntityTypesEnum $entityTypeEnum,
+        EntityTypesEnum|string $entityType,
         array $metadataPolicies,
         array $criticalMetadataPolicyOperators = [],
     ): array {
+        $entityTypeId = is_string($entityType) ? $entityType : $entityType->value;
+
         /** @var array<string,array<string,mixed>> $currentPolicy */
         $currentPolicy = [];
 
@@ -102,12 +105,12 @@ class MetadataPolicyResolver
         $supportedOperators = array_flip(MetadataPolicyOperatorsEnum::values());
 
         foreach ($metadataPolicies as $metadataPolicy) {
-            if (!array_key_exists($entityTypeEnum->value, $metadataPolicy)) {
+            if (!array_key_exists($entityTypeId, $metadataPolicy)) {
                 continue;
             }
 
             /** @phpstan-ignore booleanNot.alwaysFalse (Let's check for validity here.) */
-            if (!is_array($nextPolicy = $metadataPolicy[$entityTypeEnum->value])) {
+            if (!is_array($nextPolicy = $metadataPolicy[$entityTypeId])) {
                 continue;
             }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\Federation;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -78,6 +79,21 @@ final class TrustChainTest extends TestCase
     }
 
 
+    /**
+     * For a test in which it makes no difference which Entities the statements are about.
+     */
+    protected function nameEntities(): void
+    {
+        foreach (['l' => $this->leafMock, 't' => $this->trustAnchorMock] as $entityId => $configurationMock) {
+            $configurationMock->method('getIssuer')->willReturn($entityId);
+            $configurationMock->method('getSubject')->willReturn($entityId);
+        }
+
+        $this->subordinateMock->method('getIssuer')->willReturn('t');
+        $this->subordinateMock->method('getSubject')->willReturn('l');
+    }
+
+
     protected function sut(
         ?DateIntervalDecorator $timestampValidationLeewayDecorator = null,
         ?MetadataPolicyResolver $metadataPolicyResolver = null,
@@ -127,6 +143,8 @@ final class TrustChainTest extends TestCase
 
     public function testCanCreateBasicTrustChain(): void
     {
+        $this->nameEntities();
+
         $sut = $this->sut();
         $sut->addLeaf($this->leafMock);
         $sut->addSubordinate($this->subordinateMock);
@@ -287,6 +305,8 @@ final class TrustChainTest extends TestCase
 
     public function testThrowsForTrustAnchorConfigurationNotVerifiedWithItsOwnKeys(): void
     {
+        $this->nameEntities();
+
         $trustAnchorJwks = $this->twoKeyJwks('trust-anchor');
         $trustAnchorJwksClaim = $this->createStub(JwksClaim::class);
         $trustAnchorJwksClaim->method('getValue')->willReturn($trustAnchorJwks);
@@ -379,7 +399,7 @@ final class TrustChainTest extends TestCase
     {
         $leafMock = $this->createMock(EntityStatement::class);
         $leafMock->method('isConfiguration')->willReturn(true);
-        $leafMock->method('getExpirationTime')->willReturn(time() - 60);
+        $leafMock->method('getExpirationTime')->willReturn(time());
 
         $this->expectException(TrustChainException::class);
         $this->expectExceptionMessage('expiration');
@@ -400,6 +420,8 @@ final class TrustChainTest extends TestCase
 
     public function testThrowsForResolvedState(): void
     {
+        $this->nameEntities();
+
         $sut = $this->sut();
         $sut->addLeaf($this->leafMock);
         $sut->addSubordinate($this->subordinateMock);
@@ -414,6 +436,8 @@ final class TrustChainTest extends TestCase
 
     public function testCanGetResolvedMetadata(): void
     {
+        $this->nameEntities();
+
         $leafMetadata = [
             'openid_relying_party' => [
                 'contacts' => [
@@ -421,7 +445,7 @@ final class TrustChainTest extends TestCase
                 ],
             ],
         ];
-        $this->leafMock->expects($this->once())->method('getMetadata')
+        $this->leafMock->method('getMetadata')
             ->willReturn($leafMetadata);
 
         $subordinateMetadata = [
@@ -475,8 +499,103 @@ final class TrustChainTest extends TestCase
     }
 
 
+    /**
+     * Section 6.1.4: an error in the policies makes the chain invalid. So all of them are resolved, whichever type is
+     * asked for, also for a type the leaf does not have, and for one with a number for its identifier. A type without a
+     * policy is resolved when it is asked for: the leaf can have as many of them as it likes.
+     */
+    public function testResolvesThePoliciesOfAllEntityTypes(): void
+    {
+        $this->nameEntities();
+        $policy = [
+            'openid_provider' => ['scope' => ['essential' => true]],
+            '5' => ['name' => ['essential' => true]],
+            'other' => ['name' => ['essential' => true]],
+        ];
+        $this->leafMock->method('getMetadata')->willReturn([
+            'openid_relying_party' => [],
+            '5' => ['name' => 'five'],
+            'oauth_client' => ['client_name' => 'Client'],
+            'made_up' => [],
+        ]);
+        $this->subordinateMock->method('getMetadataPolicy')->willReturn($policy);
+        $this->metadataPolicyResolverMock->method('ensureFormat')->willReturnArgument(0);
+        $resolvedTypes = [];
+        $this->metadataPolicyResolverMock->method('for')->willReturnCallback(
+            static function (EntityTypesEnum|string $entityType) use (&$resolvedTypes): array {
+                $resolvedTypes[] = $entityType;
+
+                return [];
+            },
+        );
+
+        $sut = $this->sut();
+        $sut->addLeaf($this->leafMock);
+        $sut->addSubordinate($this->subordinateMock);
+        $sut->addTrustAnchor($this->trustAnchorMock);
+
+        $this->assertSame([], $sut->getResolvedMetadata(EntityTypesEnum::OpenIdRelyingParty));
+        $expectedTypes = [EntityTypesEnum::OpenIdRelyingParty, EntityTypesEnum::OpenIdProvider, '5', 'other'];
+        $this->assertSame($expectedTypes, $resolvedTypes);
+
+        // Nothing twice.
+        $this->assertNull($sut->getResolvedMetadata(EntityTypesEnum::OpenIdProvider));
+        $this->assertSame($expectedTypes, $resolvedTypes);
+
+        for ($i = 0; $i < 2; ++$i) {
+            $this->assertSame(
+                ['client_name' => 'Client'],
+                $sut->getResolvedMetadata(EntityTypesEnum::OAuthClient),
+            );
+            $this->assertSame([...$expectedTypes, EntityTypesEnum::OAuthClient], $resolvedTypes);
+        }
+    }
+
+
+    /**
+     * Asking for another type, or once more, does not get around the error.
+     */
+    public function testThrowsForEveryEntityTypeEachTimeIfOnePolicyHasAnError(): void
+    {
+        $this->nameEntities();
+        $this->leafMock->method('getMetadata')->willReturn(['openid_relying_party' => [], 'oauth_client' => []]);
+        $this->subordinateMock->method('getMetadataPolicy')->willReturn(['openid_provider' => ['scope' => []]]);
+        $this->metadataPolicyResolverMock->method('ensureFormat')->willReturnArgument(0);
+        $this->metadataPolicyResolverMock->method('for')->willReturnCallback(
+            static fn(EntityTypesEnum|string $entityType): array => $entityType === EntityTypesEnum::OpenIdProvider ?
+                throw new MetadataPolicyException('Policy error.') :
+                [],
+        );
+        $sut = $this->sut();
+        $sut->addLeaf($this->leafMock);
+        $sut->addSubordinate($this->subordinateMock);
+        $sut->addTrustAnchor($this->trustAnchorMock);
+
+        $errors = 0;
+
+        foreach (
+            [
+                EntityTypesEnum::OpenIdRelyingParty,
+                EntityTypesEnum::OpenIdRelyingParty,
+                EntityTypesEnum::OAuthClient,
+                EntityTypesEnum::OpenIdProvider,
+            ] as $entityType
+        ) {
+            try {
+                $sut->getResolvedMetadata($entityType);
+            } catch (MetadataPolicyException) {
+                ++$errors;
+            }
+        }
+
+        $this->assertSame(4, $errors);
+    }
+
+
     public function testCanGetResolvedMetadataIfNoPoliciesAreDefined(): void
     {
+        $this->nameEntities();
+
         $leafMetadata = [
             'openid_relying_party' => [
                 'contacts' => [
@@ -484,7 +603,7 @@ final class TrustChainTest extends TestCase
                 ],
             ],
         ];
-        $this->leafMock->expects($this->once())->method('getMetadata')
+        $this->leafMock->method('getMetadata')
             ->willReturn($leafMetadata);
 
 
@@ -512,6 +631,7 @@ final class TrustChainTest extends TestCase
      */
     public function testRefusesAStatementWithACriticalOperatorItDoesNotKnow(): void
     {
+        $this->nameEntities();
         $this->subordinateMock->method('getCriticalMetadataPolicyOperators')->willReturn(['regexp']);
 
         $sut = $this->sut(metadataPolicyResolver: new MetadataPolicyResolver(new Helpers()));
@@ -530,6 +650,7 @@ final class TrustChainTest extends TestCase
 
     public function testPassesOnTheCriticalOperatorsAResolverKnows(): void
     {
+        $this->nameEntities();
         $this->leafMock->method('getMetadata')->willReturn(['openid_relying_party' => []]);
         $this->subordinateMock->method('getCriticalMetadataPolicyOperators')->willReturn(['regexp']);
         $this->metadataPolicyResolverMock->expects($this->once())->method('ensureSupportedCriticalOperators')
@@ -579,6 +700,43 @@ final class TrustChainTest extends TestCase
     }
 
 
+    /**
+     * @return \Iterator<string,array{string}>
+     */
+    public static function entityAlreadyInTheChainProvider(): \Iterator
+    {
+        yield 'the subject of the chain' => ['l'];
+        yield 'an Intermediate' => ['i'];
+    }
+
+
+    #[DataProvider('entityAlreadyInTheChainProvider')]
+    public function testThrowsForAStatementOfAnEntityAlreadyInTheChain(string $issuer): void
+    {
+        $sut = $this->sut();
+        $sut->addLeaf($this->statementOf('l', 'l'));
+        $sut->addSubordinate($this->statementOf('i', 'l'));
+        $sut->addSubordinate($this->statementOf('j', 'i'));
+
+        $this->expectException(TrustChainException::class);
+        $this->expectExceptionMessage(sprintf('loop: it comes back to "%s"', $issuer));
+
+        $sut->addSubordinate($this->statementOf($issuer, 'j'));
+    }
+
+
+    protected function statementOf(string $issuer, string $subject): EntityStatement
+    {
+        $statement = $this->createStub(EntityStatement::class);
+        $statement->method('isConfiguration')->willReturn($issuer === $subject);
+        $statement->method('getIssuer')->willReturn($issuer);
+        $statement->method('getSubject')->willReturn($subject);
+        $statement->method('getExpirationTime')->willReturn($this->expirationTime);
+
+        return $statement;
+    }
+
+
     public function testThrowsForMoreIntermediatesThanAllowed(): void
     {
         $this->subordinateMock->method('getIssuer')->willReturn('https://i1.example.com/');
@@ -593,7 +751,9 @@ final class TrustChainTest extends TestCase
         $sut->addSubordinate($this->subordinateMock);
 
         $this->expectException(TrustChainException::class);
-        $this->expectExceptionMessage('1 Intermediate Entities below https://ta.example.com/, which allows at most 0');
+        $this->expectExceptionMessage(
+            '1 Intermediate Entities below "https://ta.example.com/", which allows at most 0',
+        );
 
         $sut->addSubordinate($trustAnchorStatementMock);
     }
@@ -613,7 +773,7 @@ final class TrustChainTest extends TestCase
         $sut->addLeaf($this->leafMock);
 
         $this->expectException(TrustChainException::class);
-        $this->expectExceptionMessage('https://leaf.example.org/ is not allowed by the naming constraints');
+        $this->expectExceptionMessage('"https://leaf.example.org/" is not allowed by the naming constraints');
 
         $sut->addSubordinate($this->subordinateMock);
     }
@@ -621,6 +781,8 @@ final class TrustChainTest extends TestCase
 
     public function testResolvesNoMetadataForAnEntityTypeWhichIsNotAllowed(): void
     {
+        $this->nameEntities();
+
         $this->leafMock->method('getMetadata')->willReturn([
             'openid_relying_party' => ['client_name' => 'Leaf'],
             'openid_provider' => ['issuer' => 'https://leaf.example.org/'],

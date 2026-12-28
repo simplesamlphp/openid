@@ -13,6 +13,7 @@ use SimpleSAML\OpenID\Exceptions\TrustChainException;
 use SimpleSAML\OpenID\Exceptions\TrustChainResolutionBudgetException;
 use SimpleSAML\OpenID\Federation\Factories\TrustChainBagFactory;
 use SimpleSAML\OpenID\Federation\Factories\TrustChainFactory;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 use Throwable;
 
 /**
@@ -21,10 +22,10 @@ use Throwable;
 class TrustChainResolver
 {
     /**
-     * First element of the key of every cached Trust Chain. Releases which didn't check that a chain is about the
-     * Entity it was resolved for had no such element, so what they left in a cache is not used.
+     * First element of the key of the cached Trust Chains of an Entity and a Trust Anchor. Earlier releases kept one
+     * chain of the two, with another first element or none, so what they left in a cache is not used.
      */
-    protected const CACHE_KEY_PREFIX = 'openid.federation.trust-chain';
+    protected const CACHE_KEY_PREFIX = 'openid.federation.trust-chains';
 
 
     protected int $maxTrustChainDepth;
@@ -322,6 +323,9 @@ class TrustChainResolver
                 [$debugStartInfo, 'entityAuthorityHints' => $entityAuthorityHints],
             );
 
+            // One which is there twice leads to the same chains.
+            $entityAuthorityHints = array_unique($entityAuthorityHints);
+
             if (
                 ($entityAuthorityHintsCount = count($entityAuthorityHints)) >
                 $this->maxAuthorityHints
@@ -389,11 +393,14 @@ class TrustChainResolver
      */
     protected function resolveTrustChainBag(string $entityId, array $validTrustAnchorIds): TrustChainBag
     {
+        $validTrustAnchorIds = array_unique($validTrustAnchorIds);
         $this->validateStart($entityId, $validTrustAnchorIds);
         $debugStartInfo = ['entityId' => $entityId, 'validTrustAnchorIds' => $validTrustAnchorIds];
         $this->logger?->debug('Trust chain resolving started.', $debugStartInfo);
 
         $resolvedChains = [];
+
+        $trustAnchorIdsToResolve = $validTrustAnchorIds;
 
         foreach ($validTrustAnchorIds as $index => $validTrustAnchorId) {
             $debugCacheQueryInfo = ['entityId' => $entityId, 'validTrustAnchorId' => $validTrustAnchorId];
@@ -401,55 +408,54 @@ class TrustChainResolver
             // parse per cached trust chain still have to stay inside the deadline. Checked outside the try below
             // so that budget exhaustion is not handled as a cache error.
             $this->checkResolutionDeadline($debugCacheQueryInfo);
-            $this->logger?->debug('Checking if the trust chain exists in cache.', $debugCacheQueryInfo);
+            $this->logger?->debug('Checking if trust chains exist in cache.', $debugCacheQueryInfo);
             try {
-                /** @var ?string[] $tokens */
-                $tokens = $this->cacheDecorator?->get(
-                    null,
-                    self::CACHE_KEY_PREFIX,
-                    $entityId,
-                    $validTrustAnchorId,
-                );
-                if (is_array($tokens)) {
-                    $this->logger?->debug(
-                        'Found trust chain tokens in cache, using it to build trust chain.',
-                        [...$debugCacheQueryInfo, 'tokens' => $tokens],
-                    );
-                    $trustChain = $this->trustChainFactory->fromTokens(...$tokens);
-                    $this->enforceStatement($trustChain->getResolvedLeaf(), $entityId, $entityId);
-                    $this->enforceStatement(
-                        $trustChain->getResolvedTrustAnchor(),
-                        $validTrustAnchorId,
-                        $validTrustAnchorId,
-                    );
-                    $resolvedChains[] = $trustChain;
-                    // Unset it as valid trust anchor ID so that it is not taken into account at regular resolving.
-                    unset($validTrustAnchorIds[$index]);
-                    continue;
-                }
-
-                $this->logger?->debug('Trust chain does not exist in cache.', $debugCacheQueryInfo);
+                $cachedChains = $this->getCachedTrustChains($entityId, $validTrustAnchorId, $validTrustAnchorIds);
+            } catch (TrustChainResolutionBudgetException $trustChainResolutionBudgetException) {
+                throw $trustChainResolutionBudgetException;
             } catch (Throwable $exception) {
                 $this->logger?->warning(
-                    'Error while trying to get trust chain from cache: ' . $exception->getMessage(),
+                    'Error while trying to get trust chains from cache: ' . $exception->getMessage(),
                     $debugCacheQueryInfo,
                 );
+                continue;
             }
+
+            if ($cachedChains === []) {
+                $this->logger?->debug('Trust chains do not exist in cache.', $debugCacheQueryInfo);
+                continue;
+            }
+
+            $this->logger?->debug(
+                sprintf('Using %s trust chains from cache.', count($cachedChains)),
+                $debugCacheQueryInfo,
+            );
+            $resolvedChains = [...$resolvedChains, ...$cachedChains];
+            unset($trustAnchorIdsToResolve[$index]);
         }
 
-        if ($validTrustAnchorIds !== []) {
-            $debugStandardResolveInfo = ['entityId' => $entityId, 'validTrustAnchorIds' => $validTrustAnchorIds];
+        if ($trustAnchorIdsToResolve !== []) {
+            $debugStandardResolveInfo = ['entityId' => $entityId, 'validTrustAnchorIds' => $trustAnchorIdsToResolve];
             $this->logger?->debug(
                 'Continuing with standard resolving for remaining valid trust anchor IDs.',
-                ['entityId' => $entityId, 'validTrustAnchorIds' => $validTrustAnchorIds],
+                $debugStandardResolveInfo,
             );
 
             $this->logger?->debug('Start fetching all configuration chains.', $debugStandardResolveInfo);
-            $configurationChains = $this->getConfigurationChains($entityId, $validTrustAnchorIds);
+            // A path ends at the first Trust Anchor on it, so this is about all of them, and the paths to those whose
+            // chains were in the cache are left out afterwards. Else the cache would make a difference to the others.
+            $configurationChains = array_filter(
+                $this->getConfigurationChains($entityId, $validTrustAnchorIds),
+                static fn(array $configurationChain): bool =>
+                in_array((string)array_key_last($configurationChain), $trustAnchorIdsToResolve, true),
+            );
             $this->logger?->debug(
                 sprintf('Fetched %s configuration chains.', count($configurationChains)),
                 $debugStandardResolveInfo,
             );
+
+            /** @var array<string,non-empty-list<\SimpleSAML\OpenID\Federation\TrustChain>> $chainsToCache */
+            $chainsToCache = [];
 
             foreach ($configurationChains as $configurationChain) {
                 $debugConfigChainResolveInfo = [
@@ -498,7 +504,9 @@ class TrustChainResolver
                             $previousEntity = $configurationStatement;
                         }
 
-                        $resolvedChains[] = $this->trustChainFactory->fromStatements(...$currenChainElements);
+                        $trustChain = $this->trustChainFactory->fromStatements(...$currenChainElements);
+                        $resolvedChains[] = $trustChain;
+                        $chainsToCache[(string)array_key_first($configurationChain)][] = $trustChain;
                     }
                 } catch (TrustChainResolutionBudgetException $trustChainResolutionBudgetException) {
                     // The resolution-wide budget is spent, so stop instead of moving on to the next chain.
@@ -519,7 +527,16 @@ class TrustChainResolver
                     continue;
                 }
             }
+
+            foreach ($chainsToCache as $trustAnchorId => $trustChains) {
+                $this->cacheTrustChains($entityId, (string)$trustAnchorId, $validTrustAnchorIds, ...$trustChains);
+            }
         }
+
+        $resolvedChains = $this->inOrderOfTrustAnchors(
+            $this->withoutExpiredTrustChains($resolvedChains, $debugStartInfo),
+            $validTrustAnchorIds,
+        );
 
         if ($resolvedChains === []) {
             $message = 'Could not resolve trust chains or no common trust anchors found.';
@@ -533,10 +550,7 @@ class TrustChainResolver
         );
 
         try {
-            $trustChainBag = $this->trustChainBagFactory->build($this->cacheTrustChain(array_pop($resolvedChains)));
-            while ($trustChain = array_pop($resolvedChains)) {
-                $trustChainBag->add($this->cacheTrustChain($trustChain));
-            }
+            $trustChainBag = $this->trustChainBagFactory->build(...$resolvedChains);
         } catch (Throwable $throwable) {
             $message = 'Error building Trust Chain Bag: ' . $throwable->getMessage();
             $this->logger?->error($message, $debugStartInfo);
@@ -585,10 +599,10 @@ class TrustChainResolver
         if ($entityStatement->getSubject() !== $subject || $entityStatement->getIssuer() !== $issuer) {
             throw new EntityStatementException(sprintf(
                 'Expected a statement about %s issued by %s, got one about %s issued by %s.',
-                $subject,
-                $issuer,
-                $entityStatement->getSubject(),
-                $entityStatement->getIssuer(),
+                ValueFormatter::format($subject),
+                ValueFormatter::format($issuer),
+                ValueFormatter::format($entityStatement->getSubject()),
+                ValueFormatter::format($entityStatement->getIssuer()),
             ));
         }
     }
@@ -619,23 +633,199 @@ class TrustChainResolver
 
 
     /**
-     * @throws \Psr\SimpleCache\InvalidArgumentException
-     * @throws \SimpleSAML\OpenID\Exceptions\EntityStatementException
-     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
-     * @throws \SimpleSAML\OpenID\Exceptions\TrustChainException
+     * A chain was valid when it was built, or taken from the cache, but can have expired while others were resolved.
+     *
+     * @param \SimpleSAML\OpenID\Federation\TrustChain[] $trustChains
+     * @param array<string,mixed> $debugInfo
+     * @return \SimpleSAML\OpenID\Federation\TrustChain[]
      */
-    public function cacheTrustChain(TrustChain $trustChain): TrustChain
+    protected function withoutExpiredTrustChains(array $trustChains, array $debugInfo): array
     {
-        $this->cacheDecorator?->set(
-            $trustChain->jsonSerialize(),
-            $this->maxCacheDurationDecorator->lowestInSecondsComparedToExpirationTime(
-                $trustChain->getResolvedExpirationTime(),
-            ),
-            self::CACHE_KEY_PREFIX,
-            $trustChain->getResolvedLeaf()->getIssuer(),
-            $trustChain->getResolvedTrustAnchor()->getIssuer(),
+        return array_values(array_filter(
+            $trustChains,
+            function (TrustChain $trustChain) use ($debugInfo): bool {
+                try {
+                    $trustChain->validateExpirationTime();
+                } catch (TrustChainException $trustChainException) {
+                    $this->logger?->warning(
+                        'Trust chain expired while others were resolved: ' . $trustChainException->getMessage(),
+                        $debugInfo,
+                    );
+
+                    return false;
+                }
+
+                return true;
+            },
+        ));
+    }
+
+
+    /**
+     * Chains to the first of the Trust Anchors come first, and those to the same one stay in the order they were found
+     * in. So the order does not depend on which of them were in the cache.
+     *
+     * @param \SimpleSAML\OpenID\Federation\TrustChain[] $trustChains
+     * @param string[] $trustAnchorIds
+     * @return \SimpleSAML\OpenID\Federation\TrustChain[]
+     */
+    protected function inOrderOfTrustAnchors(array $trustChains, array $trustAnchorIds): array
+    {
+        $positions = array_flip(array_values(array_unique($trustAnchorIds)));
+
+        usort(
+            $trustChains,
+            static fn(TrustChain $a, TrustChain $b): int =>
+            ($positions[$a->getResolvedTrustAnchor()->getIssuer()] ?? PHP_INT_MAX) <=>
+            ($positions[$b->getResolvedTrustAnchor()->getIssuer()] ?? PHP_INT_MAX),
         );
 
-        return $trustChain;
+        return $trustChains;
+    }
+
+
+    /**
+     * The chains to a Trust Anchor depend on which others there are, since a path ends at the first one on it, and on
+     * the limits of the resolver, since one with other limits can use the same cache.
+     *
+     * @param string[] $validTrustAnchorIds
+     * @return non-empty-list<string>
+     */
+    protected function cacheKeyElements(string $entityId, string $trustAnchorId, array $validTrustAnchorIds): array
+    {
+        $validTrustAnchorIds = array_unique($validTrustAnchorIds);
+        sort($validTrustAnchorIds, SORT_STRING);
+
+        return [
+            self::CACHE_KEY_PREFIX,
+            $entityId,
+            $trustAnchorId,
+            sprintf(
+                '%d-%d-%d',
+                $this->getMaxTrustChainDepth(),
+                $this->getMaxAuthorityHints(),
+                $this->getMaxTrustChainFetches(),
+            ),
+            ...$validTrustAnchorIds,
+        ];
+    }
+
+
+    /**
+     * All Trust Chains of the Entity and the Trust Anchor in the cache, or none if one of them can not be used.
+     *
+     * @param string[] $validTrustAnchorIds
+     * @return \SimpleSAML\OpenID\Federation\TrustChain[]
+     * @throws \Psr\SimpleCache\InvalidArgumentException
+     * @throws \SimpleSAML\OpenID\Exceptions\OpenIdException
+     */
+    protected function getCachedTrustChains(
+        string $entityId,
+        string $trustAnchorId,
+        array $validTrustAnchorIds,
+    ): array {
+        $tokensOfTrustChains = $this->cacheDecorator?->get(
+            null,
+            ...$this->cacheKeyElements($entityId, $trustAnchorId, $validTrustAnchorIds),
+        );
+
+        if (is_null($tokensOfTrustChains)) {
+            return [];
+        }
+
+        $debugInfo = ['entityId' => $entityId, 'trustAnchorId' => $trustAnchorId];
+        $trustChains = [];
+
+        foreach ($this->enforceList($tokensOfTrustChains) as $tokens) {
+            // Every signature in the chain is verified again.
+            $this->checkResolutionDeadline($debugInfo);
+            $trustChain = $this->trustChainFactory->fromTokens(...$this->enforceStrings($tokens));
+            $this->enforceStatement($trustChain->getResolvedLeaf(), $entityId, $entityId);
+            $this->enforceStatement($trustChain->getResolvedTrustAnchor(), $trustAnchorId, $trustAnchorId);
+            $trustChains[] = $trustChain;
+        }
+
+        // The last one took its time too, and the first can have expired in it. Then all of them are resolved anew.
+        foreach ($trustChains as $trustChain) {
+            $trustChain->validateExpirationTime();
+        }
+
+        $this->checkResolutionDeadline($debugInfo);
+
+        return $trustChains;
+    }
+
+
+    /**
+     * @return list<string>
+     * @throws \SimpleSAML\OpenID\Exceptions\TrustChainException
+     */
+    protected function enforceStrings(mixed $value): array
+    {
+        $strings = array_values(array_filter($this->enforceList($value), is_string(...)));
+
+        return $strings === $value ? $strings : throw new TrustChainException(
+            'A cached trust chain has something else than tokens.',
+        );
+    }
+
+
+    /**
+     * What this class writes to the cache are lists. An array which is not one has lost some of what was in it.
+     *
+     * @return list<mixed>
+     * @throws \SimpleSAML\OpenID\Exceptions\TrustChainException
+     */
+    protected function enforceList(mixed $value): array
+    {
+        return is_array($value) && array_is_list($value) ? $value : throw new TrustChainException(
+            'Cached trust chains are not in the form they were cached in.',
+        );
+    }
+
+
+    /**
+     * Keeps the Trust Chains just resolved for the Entity and the Trust Anchor, until the first of them expires: which
+     * one an application can use depends on what it needs, since the constraints of a chain can leave an Entity Type
+     * out which another chain has.
+     *
+     * The chain of a Trust Anchor itself is not kept, being its Entity Configuration, which is cached on its own.
+     *
+     * @param string[] $validTrustAnchorIds
+     */
+    protected function cacheTrustChains(
+        string $entityId,
+        string $trustAnchorId,
+        array $validTrustAnchorIds,
+        TrustChain ...$trustChains,
+    ): void {
+        if (is_null($this->cacheDecorator) || $trustChains === []) {
+            return;
+        }
+
+        try {
+            $isCached = $this->cacheDecorator->set(
+                array_map(
+                    static fn(TrustChain $trustChain): array => $trustChain->jsonSerialize(),
+                    array_values($trustChains),
+                ),
+                $this->maxCacheDurationDecorator->lowestInSecondsComparedToExpirationTime(
+                    min(array_map(
+                        static fn(TrustChain $trustChain): int => $trustChain->getResolvedExpirationTime(),
+                        array_values($trustChains),
+                    )),
+                ),
+                ...$this->cacheKeyElements($entityId, $trustAnchorId, $validTrustAnchorIds),
+            );
+
+            if (!$isCached) {
+                throw new TrustChainException('The cache did not take them.');
+            }
+        } catch (Throwable $throwable) {
+            $this->logger?->warning(
+                'Error while trying to cache trust chains: ' . $throwable->getMessage(),
+                ['entityId' => $entityId, 'trustAnchorId' => $trustAnchorId],
+            );
+        }
     }
 }

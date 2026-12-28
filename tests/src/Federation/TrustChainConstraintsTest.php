@@ -153,42 +153,42 @@ final class TrustChainConstraintsTest extends TestCase
         // max_path_length to 1."
         yield 'TA allows 1 Intermediate' => [
             ['TA' => ['max_path_length' => 1]],
-            '2 Intermediate Entities below https://ta.example.net/, which allows at most 1',
+            '2 Intermediate Entities below "https://ta.example.net/", which allows at most 1',
         ];
         yield 'TA allows 1 Intermediate, next to a member name which is no PHP property' => [
             ['TA' => ['max_path_length' => 1, 'something_else' => ["\0name" => 1]]],
-            'below https://ta.example.net/, which allows at most 1',
+            'below "https://ta.example.net/", which allows at most 1',
         ];
         yield 'I2 allows none' => [
             ['I2' => ['max_path_length' => 0]],
-            '1 Intermediate Entities below https://i2.example.org/, which allows at most 0',
+            '1 Intermediate Entities below "https://i2.example.org/", which allows at most 0',
         ];
         yield 'I2 allows fewer than TA' => [
             ['TA' => ['max_path_length' => 5], 'I2' => ['max_path_length' => 0]],
-            'below https://i2.example.org/',
+            'below "https://i2.example.org/"',
         ];
         yield 'TA does not permit the name of its subject' => [
             ['TA' => ['naming_constraints' => ['permitted' => ['.example.com']]]],
-            'https://i2.example.org/ is not allowed by the naming constraints of https://ta.example.net/',
+            '"https://i2.example.org/" is not allowed by the naming constraints of "https://ta.example.net/"',
         ];
         yield 'TA excludes the name of the Entity below its subject' => [
             ['TA' => ['naming_constraints' => ['excluded' => ['i1.example.com']]]],
-            'https://i1.example.com/ is not allowed by the naming constraints of https://ta.example.net/',
+            '"https://i1.example.com/" is not allowed by the naming constraints of "https://ta.example.net/"',
         ];
         yield 'TA excludes the name of the leaf' => [
             ['TA' => ['naming_constraints' => ['excluded' => ['leaf.example.com']]]],
-            'https://leaf.example.com/ is not allowed by the naming constraints of https://ta.example.net/',
+            '"https://leaf.example.com/" is not allowed by the naming constraints of "https://ta.example.net/"',
         ];
         yield 'I1 excludes the name of the leaf' => [
             ['I1' => ['naming_constraints' => ['excluded' => ['.example.com']]]],
-            'https://leaf.example.com/ is not allowed by the naming constraints of https://i1.example.com/',
+            '"https://leaf.example.com/" is not allowed by the naming constraints of "https://i1.example.com/"',
         ];
         yield 'I2 permits what TA excludes' => [
             [
                 'TA' => ['naming_constraints' => ['excluded' => ['leaf.example.com']]],
                 'I2' => ['naming_constraints' => ['permitted' => ['.example.com']]],
             ],
-            'by the naming constraints of https://ta.example.net/',
+            'by the naming constraints of "https://ta.example.net/"',
         ];
     }
 
@@ -303,13 +303,42 @@ final class TrustChainConstraintsTest extends TestCase
             ['I2' => $policy('https://a.example.com/'), 'TA' => $policy('https://b.example.com/')],
         );
 
-        $this->assertIsArray($chain->getResolvedMetadata(EntityTypesEnum::OpenIdRelyingParty));
-
         // Section 6.1.4: "If a policy error [...] is encountered during the metadata policy resolution or its
-        // application, the Trust Chain MUST be considered invalid."
-        $this->expectException(MetadataPolicyException::class);
+        // application, the Trust Chain MUST be considered invalid." So there is no metadata for any type.
+        foreach ([EntityTypesEnum::OpenIdRelyingParty, EntityTypesEnum::OpenIdProvider] as $entityType) {
+            try {
+                $chain->getResolvedMetadata($entityType);
+                $this->fail('There is metadata in an invalid Trust Chain: ' . $entityType->value);
+            } catch (MetadataPolicyException $metadataPolicyException) {
+                $this->assertStringContainsString('Different operator values', $metadataPolicyException->getMessage());
+            }
+        }
+    }
 
-        $chain->getResolvedMetadata(EntityTypesEnum::OpenIdProvider);
+
+    public function testAPolicyErrorCountsAlsoForAnEntityTypeWhichIsNotKnown(): void
+    {
+        $policy = static fn(string $name): array => [
+            'metadata_policy' => ['x_wallet' => ['name' => ['value' => $name]]],
+        ];
+        $chain = $this->chain([], ['I2' => $policy('a'), 'TA' => $policy('b')]);
+
+        $this->expectException(MetadataPolicyException::class);
+        $this->expectExceptionMessage('Different operator values');
+
+        $chain->getResolvedMetadata(EntityTypesEnum::OpenIdRelyingParty);
+    }
+
+
+    public function testAPolicyTheMetadataOfOneEntityTypeDoesNotMeetCountsForTheOthers(): void
+    {
+        $policy = ['openid_provider' => ['issuer' => ['one_of' => ['https://a.example.com/']]]];
+        $chain = $this->chain([], ['TA' => ['metadata_policy' => $policy]]);
+
+        $this->expectException(MetadataPolicyException::class);
+        $this->expectExceptionMessage('is not one of');
+
+        $chain->getResolvedMetadata(EntityTypesEnum::OpenIdRelyingParty);
     }
 
 

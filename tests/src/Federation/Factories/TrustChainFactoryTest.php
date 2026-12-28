@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SimpleSAML\Test\OpenID\Federation\Factories;
 
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -17,9 +18,11 @@ use SimpleSAML\OpenID\Federation\MetadataPolicyApplicator;
 use SimpleSAML\OpenID\Federation\MetadataPolicyResolver;
 use SimpleSAML\OpenID\Federation\TrustChain;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 #[CoversClass(TrustChainFactory::class)]
 #[UsesClass(TrustChain::class)]
+#[UsesClass(ValueFormatter::class)]
 final class TrustChainFactoryTest extends TestCase
 {
     protected MockObject $entityStatementFactoryMock;
@@ -92,19 +95,7 @@ final class TrustChainFactoryTest extends TestCase
 
     public function testCanBuildFromStatements(): void
     {
-        $expirationTime = time() + 60;
-
-        $leaf = $this->createMock(EntityStatement::class);
-        $leaf->method('isConfiguration')->willReturn(true);
-        $leaf->method('getExpirationTime')->willReturn($expirationTime);
-
-        $subordinate = $this->createMock(EntityStatement::class);
-        $subordinate->method('isConfiguration')->willReturn(false);
-        $subordinate->method('getExpirationTime')->willReturn($expirationTime);
-
-        $trustAnchor = $this->createMock(EntityStatement::class);
-        $trustAnchor->method('isConfiguration')->willReturn(true);
-        $trustAnchor->method('getExpirationTime')->willReturn($expirationTime);
+        [$leaf, $subordinate, $trustAnchor] = $this->chainEndingIn('t');
 
         $trustChain = $this->sut()->fromStatements($leaf, $subordinate, $trustAnchor);
         $this->assertInstanceOf(TrustChain::class, $trustChain);
@@ -133,19 +124,7 @@ final class TrustChainFactoryTest extends TestCase
 
     public function testCanBuildFromTokens(): void
     {
-        $expirationTime = time() + 60;
-
-        $leaf = $this->createMock(EntityStatement::class);
-        $leaf->method('isConfiguration')->willReturn(true);
-        $leaf->method('getExpirationTime')->willReturn($expirationTime);
-
-        $subordinate = $this->createMock(EntityStatement::class);
-        $subordinate->method('isConfiguration')->willReturn(false);
-        $subordinate->method('getExpirationTime')->willReturn($expirationTime);
-
-        $trustAnchor = $this->createMock(EntityStatement::class);
-        $trustAnchor->method('isConfiguration')->willReturn(true);
-        $trustAnchor->method('getExpirationTime')->willReturn($expirationTime);
+        [$leaf, $subordinate, $trustAnchor] = $this->chainEndingIn('t');
 
         $this->entityStatementFactoryMock->expects($this->exactly(3))
             ->method('fromToken')
@@ -224,7 +203,28 @@ final class TrustChainFactoryTest extends TestCase
     }
 
 
-    public function testRefusesAChainWhichComesBackToAnEntity(): void
+    /**
+     * @return \Iterator<string,array{\Closure}>
+     */
+    public static function fromStatementsProvider(): \Iterator
+    {
+        yield 'of any Trust Anchor' => [
+            static fn(TrustChainFactory $factory, EntityStatement ...$statements): TrustChain =>
+                $factory->fromStatements(...$statements),
+        ];
+        yield 'of the given Trust Anchor' => [
+            static fn(TrustChainFactory $factory, EntityStatement ...$statements): TrustChain =>
+                $factory->fromStatementsForTrustAnchor('t', ['keys' => []], ...$statements),
+        ];
+    }
+
+
+    /**
+     * @param \Closure(\SimpleSAML\OpenID\Federation\Factories\TrustChainFactory,
+     * \SimpleSAML\OpenID\Federation\EntityStatement...): \SimpleSAML\OpenID\Federation\TrustChain $build
+     */
+    #[DataProvider('fromStatementsProvider')]
+    public function testRefusesAChainWhichComesBackToAnEntity(\Closure $build): void
     {
         [$leaf, $aboutLeaf, $trustAnchor] = $this->chainEndingIn('t');
         // The Trust Anchor about the leaf, the leaf about the Trust Anchor, and the Trust Anchor about the leaf again.
@@ -237,22 +237,14 @@ final class TrustChainFactoryTest extends TestCase
         $this->expectException(TrustChainException::class);
         $this->expectExceptionMessage('loop');
 
-        $this->sut()->fromStatementsForTrustAnchor(
-            't',
-            ['keys' => []],
-            $leaf,
-            $aboutLeaf,
-            $aboutTrustAnchor,
-            $aboutLeaf,
-            $trustAnchor,
-        );
+        $build($this->sut(), $leaf, $aboutLeaf, $aboutTrustAnchor, $aboutLeaf, $trustAnchor);
     }
 
 
     public function testRefusesAChainOfAnotherTrustAnchor(): void
     {
         $this->expectException(TrustChainException::class);
-        $this->expectExceptionMessage('ends in other, not in t');
+        $this->expectExceptionMessage('ends in "other", not in "t"');
 
         $this->sut()->fromStatementsForTrustAnchor('t', ['keys' => []], ...$this->chainEndingIn('other'));
     }

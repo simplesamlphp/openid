@@ -6,6 +6,9 @@ namespace SimpleSAML\Test\OpenID\Federation;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use SimpleSAML\OpenID\Codebooks\EntityTypesEnum;
+use SimpleSAML\OpenID\Exceptions\MetadataPolicyException;
+use SimpleSAML\OpenID\Exceptions\TrustChainException;
 use SimpleSAML\OpenID\Federation\EntityStatement;
 use SimpleSAML\OpenID\Federation\TrustChain;
 use SimpleSAML\OpenID\Federation\TrustChainBag;
@@ -70,6 +73,57 @@ final class TrustChainBagTest extends TestCase
         $sut->add($shortest);
         $this->assertCount(3, $sut->getAll());
         $this->assertSame(2, $sut->getShortest()->getResolvedLength());
+    }
+
+
+    public function testCanBeLimitedToTheChainsWithMetadataOfAnEntityType(): void
+    {
+        $metadata = ['client_name' => 'RP'];
+        $leftOut = $this->createMock(TrustChain::class);
+        $leftOut->method('getResolvedLength')->willReturn(3);
+        $leftOut->method('getResolvedMetadata')->willReturn(null);
+        $invalid = $this->createMock(TrustChain::class);
+        $invalid->method('getResolvedLength')->willReturn(4);
+        $invalid->method('getResolvedMetadata')->willThrowException(new MetadataPolicyException('Error.'));
+        $resolved = new \ArrayObject();
+        $longer = $this->createMock(TrustChain::class);
+        $longer->method('getResolvedLength')->willReturn(6);
+        $longer->method('getResolvedMetadata')->willReturnCallback(
+            static function () use ($resolved): array {
+                $resolved->append('longer');
+
+                return [];
+            },
+        );
+        $usable = $this->createMock(TrustChain::class);
+        $usable->method('getResolvedLength')->willReturn(5);
+        $usable->method('getResolvedMetadata')->willReturnCallback(
+            static fn(EntityTypesEnum $entityType): ?array =>
+                $entityType === EntityTypesEnum::OpenIdRelyingParty ? $metadata : null,
+        );
+        $expired = $this->createMock(TrustChain::class);
+        $expired->method('getResolvedLength')->willReturn(2);
+        $expired->method('getResolvedMetadata')->willReturn($metadata);
+        // It expires while the policies of the others are applied.
+        $expired->method('validateExpirationTime')->willReturnCallback(
+            static function () use ($resolved): void {
+                if (count($resolved) > 0) {
+                    throw new TrustChainException('Expired.');
+                }
+            },
+        );
+        $sut = new TrustChainBag($expired, $leftOut, $invalid, $longer, $usable);
+
+        $this->assertSame(
+            [$usable, $longer],
+            $sut->forEntityType(EntityTypesEnum::OpenIdRelyingParty)?->getAll(),
+        );
+        $this->assertSame([$longer], $sut->forEntityType(EntityTypesEnum::OpenIdProvider)?->getAll());
+        $this->assertSame([$expired, $leftOut, $invalid, $usable, $longer], $sut->getAll());
+        $this->assertNotInstanceOf(
+            TrustChainBag::class,
+            (new TrustChainBag($leftOut, $invalid))->forEntityType(EntityTypesEnum::OpenIdRelyingParty),
+        );
     }
 
 

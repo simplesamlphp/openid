@@ -81,6 +81,18 @@ final class ConstraintsClaimValueTest extends TestCase
     }
 
 
+    public function testComparesEntityTypesAsTheyAreWritten(): void
+    {
+        $sut = new ConstraintsClaimValue(allowedEntityTypes: ['1', 'openid_provider']);
+
+        $this->assertTrue($sut->allowsEntityType('1'));
+        $this->assertFalse($sut->allowsEntityType('01'));
+        $this->assertFalse($sut->allowsEntityType('1.0'));
+        $this->assertFalse($sut->allowsEntityType('0'));
+        $this->assertFalse($sut->allowsEntityType('OpenID_Provider'));
+    }
+
+
     public function testAnEmptyListOfEntityTypesAllowsOnlyTheFederationEntity(): void
     {
         $sut = new ConstraintsClaimValue(allowedEntityTypes: []);

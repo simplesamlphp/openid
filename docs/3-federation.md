@@ -86,7 +86,7 @@ try {
     );
 } catch (\Throwable $exception) {
     $this->logger->error('Could not resolve trust chain: ' .
-    $exception->getMessage())
+    $exception->getMessage());
     return;
 }
 
@@ -104,6 +104,11 @@ methods.
 try {
     /** @var \SimpleSAML\OpenID\Federation\TrustChain $trustChain */
     /** @var \SimpleSAML\OpenID\Federation\TrustChainBag $trustChainBag */
+    // Only the chains which have metadata of the entity type you need. The constraints of one chain can leave a
+    // type out, or its metadata policies can have an error, while another chain of the same entity is fine.
+    $trustChainBag = $trustChainBag->forEntityType(
+        \SimpleSAML\OpenID\Codebooks\EntityTypesEnum::OpenIdRelyingParty,
+    ) ?? throw new \RuntimeException('The entity is no OpenID RP in this federation.');
     // Simply get the shortest available chain.
     $trustChain = $trustChainBag->getShortest();
     // Get the shortest chain, but take into account the Trust Anchor priority.
@@ -114,7 +119,7 @@ try {
     );
 } catch (\Throwable $exception) {
     $this->logger->error('Could not resolve trust chain: ' .
-    $exception->getMessage())
+    $exception->getMessage());
     return;
 }
 
@@ -156,8 +161,10 @@ if (is_null($metadata)) {
 }
 ```
 
-If getting metadata results in an exception, the metadata is considered invalid
-and is to be discarded.
+If getting metadata results in an exception, the whole trust chain is invalid (OpenID
+Federation 1.0, section 6.1.4), also for the other entity types, and is to be discarded.
+Another chain of the same entity can still be valid. `TrustChainBag::forEntityType()`
+leaves the invalid ones out.
 
 ### Trust Chain constraints
 

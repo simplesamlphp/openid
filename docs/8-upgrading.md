@@ -125,6 +125,67 @@ extend the class to support an operator of your own, override
 of yours which is critical has to be out of a policy you pass on to the `for()` of the
 library, which throws for one it can't apply.
 
+### Trust chains with a loop are refused
+
+`TrustChainFactory::fromStatements()` and `fromTokens()` accepted a trust chain
+which comes back to an entity already in it. OpenID Federation 1.0 allows no loops
+(sections 10.1 and 17.1), so they now throw a `TrustChainException`, as the methods for
+a given Trust Anchor already did. `TrustChainResolver` never built such a chain.
+
+### All trust chains between an entity and a Trust Anchor are cached
+
+`TrustChainResolver` cached one of the trust chains between an entity and a Trust
+Anchor, and for as long as the entry was there it was the only one in the
+`TrustChainBag`. If the constraints of that chain left out the entity type an application
+needs, the entity had no metadata, even though another chain allowed the type. Now all
+the chains the resolver found are cached. To pick one by what an entity is to be used as,
+call the new `TrustChainBag::forEntityType()` first:
+
+```php
+$trustChain = $trustChainBag->forEntityType(EntityTypesEnum::OpenIdRelyingParty)?->getShortest();
+```
+
+What changes along with it:
+
+- `TrustChainResolver::cacheTrustChain()` is gone. The resolver caches the chains
+  itself, and nothing else has to.
+- A trust chain used from the cache is not written there again. Each use started the
+  maximum cache duration anew, so a chain in constant use stayed until it expired,
+  however short that duration was.
+- If the chains can't be written to the cache, a warning is logged, and they are
+  returned. This used to throw a `TrustChainException`.
+- The chain of a Trust Anchor itself is not cached any more, since it is only the
+  Trust Anchor's entity configuration, which has a cache entry of its own.
+- Trust chains which an earlier release left in the cache are not used.
+- An entry of the cache is for the Trust Anchors you named together, since a path ends at
+  the first of them on it, and for the limits of the resolver. Chains to one of
+  them which are in the cache make no difference to the ones found to the others any more.
+- Of several chains with the same length, `TrustChainBag::getShortest()` returns the one
+  to the Trust Anchor you named first, and of those the one which was found first,
+  following the order of the `authority_hints`, whether the chains come from the cache or
+  not. It used to depend on that: the one found last when they were resolved, and the one
+  found first after that.
+- A chain which expires while others are being resolved is left out of the bag.
+- If one of the paths can't be fetched at that moment, the chains over the others are cached
+  without it. It is looked for again once their entry has expired, as before.
+- A trust chain is expired from the second its expiration time names, leeway included, as
+  a statement is. It was not before the next one.
+
+### An error in a metadata policy counts for the whole trust chain
+
+`TrustChain::getResolvedMetadata()` throws if there is an error in the metadata policies
+of the chain, or in applying them, whichever entity type it is about, since OpenID
+Federation 1.0 section 6.1.4 has such a chain be invalid. It used to look at the policies
+of the entity type it was asked for only.
+
+For that, `MetadataPolicyResolver::for()` and `ConstraintsClaimValue::allowsEntityType()`
+take the identifier of an entity type too (`EntityTypesEnum|string`), since not every type
+has a case. If you override one of them, or name the argument `entityTypeEnum` when you
+call `for()`, change that: it is `$entityType` now. If you extend `TrustChain`, two of its
+protected methods have other parameters: `isEntityTypeAllowed()` takes the identifier as a
+string, and `resolveMetadataFor()` takes it, the metadata of the leaf and the metadata its
+immediate superior states.
+
 ## 0.16.0
 
 ### Disclosures a verifier would refuse

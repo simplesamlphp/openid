@@ -11,6 +11,7 @@ use SimpleSAML\OpenID\Federation\MetadataPolicyApplicator;
 use SimpleSAML\OpenID\Federation\MetadataPolicyResolver;
 use SimpleSAML\OpenID\Federation\TrustChain;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * @see \SimpleSAML\Test\OpenID\Federation\Factories\TrustChainFactoryTest
@@ -87,7 +88,7 @@ class TrustChainFactory
      * Compare getResolvedLeaf()->getIssuer() with the Entity the chain is used for.
      *
      * The Trust Anchor's Entity Configuration has to be there, as the last statement. On its own it is the chain of the
-     * Trust Anchor itself, as from forTrustAnchor(). A chain with a loop is refused (section 17.1).
+     * Trust Anchor itself, as from forTrustAnchor().
      *
      * @param mixed[] $trustAnchorJwks JWK Set
      * @throws \SimpleSAML\OpenID\Exceptions\TrustChainException
@@ -105,21 +106,14 @@ class TrustChainFactory
         $this->forTrustAnchor($statements[0]) :
         $this->fromStatements(...$statements);
 
-        // The first two statements are about the same Entity, and each one after them is about the next one up.
-        $entityIds = array_map(
-            static fn(EntityStatement $entityStatement): string => $entityStatement->getSubject(),
-            array_slice($statements, 1),
-        );
-        if (count(array_unique($entityIds)) !== count($entityIds)) {
-            throw new TrustChainException('Trust Chain contains a loop.');
-        }
-
         $trustAnchor = $trustChain->getResolvedTrustAnchor();
 
         if ($trustAnchor->getIssuer() !== $trustAnchorId) {
-            throw new TrustChainException(
-                sprintf('Trust Chain ends in %s, not in %s.', $trustAnchor->getIssuer(), $trustAnchorId),
-            );
+            throw new TrustChainException(sprintf(
+                'Trust Chain ends in %s, not in %s.',
+                ValueFormatter::format($trustAnchor->getIssuer()),
+                ValueFormatter::format($trustAnchorId),
+            ));
         }
 
         // The statement the Trust Anchor made about the Entity below it, unless the chain is its own, and its

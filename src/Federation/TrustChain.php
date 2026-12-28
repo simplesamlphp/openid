@@ -10,6 +10,7 @@ use SimpleSAML\OpenID\Decorators\DateIntervalDecorator;
 use SimpleSAML\OpenID\Exceptions\EntityStatementException;
 use SimpleSAML\OpenID\Exceptions\TrustChainException;
 use SimpleSAML\OpenID\Helpers;
+use SimpleSAML\OpenID\Utils\ValueFormatter;
 
 /**
  * @see \SimpleSAML\Test\OpenID\Federation\TrustChainTest
@@ -56,6 +57,11 @@ class TrustChain implements JsonSerializable
      * @var array<string,null|array<string,mixed>>
      */
     protected array $resolvedMetadata = [];
+
+    /**
+     * Whether metadata is resolved for every entity type a metadata policy is about, without an error.
+     */
+    protected bool $isMetadataResolved = false;
 
 
     public function __construct(
@@ -139,14 +145,38 @@ class TrustChain implements JsonSerializable
     {
         $this->validateIsResolved();
 
-        // If we have already resolved the metadata for the given entity type, return it.
-        if (array_key_exists($entityTypeEnum->value, $this->resolvedMetadata)) {
-            return $this->resolvedMetadata[$entityTypeEnum->value];
+        if (!$this->isMetadataResolved || !array_key_exists($entityTypeEnum->value, $this->resolvedMetadata)) {
+            $this->resolveMetadata($entityTypeEnum->value);
         }
 
-        $this->resolveMetadataFor($entityTypeEnum);
-
         return $this->resolvedMetadata[$entityTypeEnum->value] ?? null;
+    }
+
+
+    /**
+     * Section 6.1.4: "If a policy error or another error is encountered during the metadata policy resolution or its
+     * application, the Trust Chain MUST be considered invalid." So it is for every Entity Type, whichever one the error
+     * is about, and metadata is resolved for all a policy is about before there is any. The others can't have such an
+     * error, and are resolved once they are asked for: how many of them there are is up to the subject.
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\MetadataPolicyException
+     * @throws \SimpleSAML\OpenID\Exceptions\TrustChainException
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     * @throws \SimpleSAML\OpenID\Exceptions\OpenIdException
+     */
+    protected function resolveMetadata(string $requestedEntityTypeId): void
+    {
+        $leafMetadata = $this->getResolvedLeaf()->getMetadata() ?? [];
+        $immediateSuperiorMetadata = $this->getResolvedImmediateSuperior()?->getMetadata() ?? [];
+
+        // Not only the types this library knows: the standard operators mean the same for any other.
+        $policies = $this->isMetadataResolved ? [] : $this->metadataPolicies;
+
+        foreach (array_keys(array_replace([$requestedEntityTypeId => []], ...$policies)) as $entityTypeId) {
+            $this->resolveMetadataFor((string)$entityTypeId, $leafMetadata, $immediateSuperiorMetadata);
+        }
+
+        $this->isMetadataResolved = true;
     }
 
 
@@ -191,6 +221,7 @@ class TrustChain implements JsonSerializable
         $this->validateIsNotResolved();
         $this->validateIsNotEmpty();
         $this->validateSubordinateStatement($entityStatement);
+        $this->validateNoLoop($entityStatement);
         $this->validateConstraints($entityStatement);
         // These refuse a statement too, so they come before it is in the chain.
         $this->gatherCriticalMetadataPolicyOperators($entityStatement);
@@ -277,9 +308,10 @@ class TrustChain implements JsonSerializable
             return;
         }
 
-        if ($this->expirationTime + $this->timestampValidationLeewayDecorator->getInSeconds() < time()) {
+        // Like a statement: the current time has to be before the expiration time (RFC 7519 section 4.1.4).
+        if ($this->expirationTime + $this->timestampValidationLeewayDecorator->getInSeconds() <= time()) {
             throw new TrustChainException(
-                sprintf('Trust Chain expiration time (%d) is lesser than current time.', $this->expirationTime),
+                sprintf('Trust Chain expiration time (%d) is not after current time.', $this->expirationTime),
             );
         }
     }
@@ -374,6 +406,29 @@ class TrustChain implements JsonSerializable
 
 
     /**
+     * A Trust Chain must not contain loops (OpenID Federation 1.0 sections 10.1 and 17.1). The statements in the chain
+     * are about its subject and each Intermediate stated so far, and the issuer of the one being added is the next
+     * Entity up, the Trust Anchor included.
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     * @throws \SimpleSAML\OpenID\Exceptions\TrustChainException
+     */
+    protected function validateNoLoop(EntityStatement $entityStatement): void
+    {
+        $issuer = $entityStatement->getIssuer();
+
+        foreach ($this->entities as $previousStatement) {
+            if ($previousStatement->getSubject() === $issuer) {
+                throw new TrustChainException(sprintf(
+                    'Trust Chain contains a loop: it comes back to %s.',
+                    ValueFormatter::format($issuer),
+                ));
+            }
+        }
+    }
+
+
+    /**
      * Holds what is below the issuer of the Subordinate Statement being added to the statement's constraints on path
      * length and names (OpenID Federation 1.0 section 6.2). The chain is built from its subject up, so everything the
      * constraints apply to is there: the Entities stated so far, and the subject of the statement, who issued the one
@@ -399,7 +454,7 @@ class TrustChain implements JsonSerializable
             throw new TrustChainException(sprintf(
                 'Trust Chain has %d Intermediate Entities below %s, which allows at most %d.',
                 $numberOfIntermediates,
-                $entityStatement->getIssuer(),
+                ValueFormatter::format($entityStatement->getIssuer()),
                 (int)$constraints->getMaxPathLength(),
             ));
         }
@@ -408,8 +463,8 @@ class TrustChain implements JsonSerializable
             if (!$constraints->allowsEntityIdentifier($subordinateStatement->getSubject())) {
                 throw new TrustChainException(sprintf(
                     'Entity Identifier %s is not allowed by the naming constraints of %s.',
-                    $subordinateStatement->getSubject(),
-                    $entityStatement->getIssuer(),
+                    ValueFormatter::format($subordinateStatement->getSubject()),
+                    ValueFormatter::format($entityStatement->getIssuer()),
                 ));
             }
         }
@@ -421,7 +476,7 @@ class TrustChain implements JsonSerializable
      *
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      */
-    protected function isEntityTypeAllowed(EntityTypesEnum $entityTypeEnum): bool
+    protected function isEntityTypeAllowed(string $entityTypeId): bool
     {
         foreach ($this->entities as $entityStatement) {
             // Only Subordinate Statements have constraints.
@@ -429,7 +484,7 @@ class TrustChain implements JsonSerializable
                 continue;
             }
 
-            if ($entityStatement->getConstraints()?->allowsEntityType($entityTypeEnum) === false) {
+            if ($entityStatement->getConstraints()?->allowsEntityType($entityTypeId) === false) {
                 return false;
             }
         }
@@ -513,17 +568,22 @@ class TrustChain implements JsonSerializable
 
 
     /**
+     * @param mixed[] $leafMetadata By entity type, as the leaf states it, and empty without any.
+     * @param mixed[] $immediateSuperiorMetadata The same, as its Immediate Superior states it.
      * @throws \SimpleSAML\OpenID\Exceptions\MetadataPolicyException
      * @throws \SimpleSAML\OpenID\Exceptions\TrustChainException
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @throws \SimpleSAML\OpenID\Exceptions\OpenIdException
      */
-    protected function resolveMetadataFor(EntityTypesEnum $entityTypeEnum): void
-    {
+    protected function resolveMetadataFor(
+        string $entityTypeId,
+        array $leafMetadata,
+        array $immediateSuperiorMetadata,
+    ): void {
         // In order to be able to resolve metadata, we need to have resolved metadata policy.
-        if (!array_key_exists($entityTypeEnum->value, $this->resolvedMetadataPolicy)) {
-            $this->resolvedMetadataPolicy[$entityTypeEnum->value] = $this->metadataPolicyResolver->for(
-                $entityTypeEnum,
+        if (!array_key_exists($entityTypeId, $this->resolvedMetadataPolicy)) {
+            $this->resolvedMetadataPolicy[$entityTypeId] = $this->metadataPolicyResolver->for(
+                EntityTypesEnum::tryFrom($entityTypeId) ?? $entityTypeId,
                 $this->metadataPolicies,
                 $this->criticalMetadataPolicyOperators,
             );
@@ -533,13 +593,11 @@ class TrustChain implements JsonSerializable
         // Configuration MUST contain a metadata claim with JSON object values for each of the corresponding
         // Entity Type Identifiers, even if the values are the empty JSON object {} (when the Entity Type
         // has no associated metadata or Immediate Superiors supply any necessary metadata).
-        $leafMetadata = $this->getResolvedLeaf()->getMetadata();
         if (
-            (!is_array($leafMetadata)) || // Claim 'metadata' is optional.
-            (!isset($leafMetadata[$entityTypeEnum->value])) || // If no metadata for given entity type
-            (!is_array($leafMetadata[$entityTypeEnum->value])) // Unexpected value
+            (!isset($leafMetadata[$entityTypeId])) || // If no metadata for given entity type
+            (!is_array($leafMetadata[$entityTypeId])) // Unexpected value
         ) {
-            $this->resolvedMetadata[$entityTypeEnum->value] = null;
+            $this->resolvedMetadata[$entityTypeId] = null;
             return;
         }
 
@@ -547,12 +605,12 @@ class TrustChain implements JsonSerializable
         // subject. This is to be done after the Immediate Superior's metadata is applied, and before the metadata
         // policies are, which makes no difference to a type which is removed as a whole. The policies are resolved by
         // now, since an error in them makes the Trust Chain invalid (section 6.1.4), whichever types are removed.
-        if (!$this->isEntityTypeAllowed($entityTypeEnum)) {
-            $this->resolvedMetadata[$entityTypeEnum->value] = null;
+        if (!$this->isEntityTypeAllowed($entityTypeId)) {
+            $this->resolvedMetadata[$entityTypeId] = null;
             return;
         }
 
-        $leafMetadataEntityType = $leafMetadata[$entityTypeEnum->value];
+        $leafMetadataEntityType = $leafMetadata[$entityTypeId];
 
         // An Immediate Superior MAY provide selected or all metadata parameters for an Immediate Subordinate, by using
         // the metadata claim in a Subordinate Statement. When metadata is used in a Subordinate Statement, it applies
@@ -563,15 +621,13 @@ class TrustChain implements JsonSerializable
         // subject's Entity Configuration. If both metadata and metadata_policy
         // appear in a Subordinate Statement, then the stated metadata MUST
         // be applied before the metadata_policy.
-        $immediateSuperiorMetadata = $this->getResolvedImmediateSuperior()?->getMetadata();
         if (
-            is_array($immediateSuperiorMetadata) &&
-            isset($immediateSuperiorMetadata[$entityTypeEnum->value]) &&
-            is_array($immediateSuperiorMetadata[$entityTypeEnum->value])
+            isset($immediateSuperiorMetadata[$entityTypeId]) &&
+            is_array($immediateSuperiorMetadata[$entityTypeId])
         ) {
             $leafMetadataEntityType = array_merge(
                 $leafMetadataEntityType,
-                $immediateSuperiorMetadata[$entityTypeEnum->value],
+                $immediateSuperiorMetadata[$entityTypeId],
             );
         }
 
@@ -579,16 +635,16 @@ class TrustChain implements JsonSerializable
         // metadata_policy claim, the metadata of the Trust Chain subject resolves simply to the metadata found
         // in its Entity Configuration, with any metadata parameters provided by the Immediate Superior applied
         // to it.
-        if (empty($this->resolvedMetadataPolicy[$entityTypeEnum->value])) {
+        if (empty($this->resolvedMetadataPolicy[$entityTypeId])) {
             /** @var array<string,mixed> $leafMetadataEntityType */
-            $this->resolvedMetadata[$entityTypeEnum->value] = $leafMetadataEntityType;
+            $this->resolvedMetadata[$entityTypeId] = $leafMetadataEntityType;
             return;
         }
 
         // Policy application to leaf metadata.
         /** @var array<string,mixed> $leafMetadataEntityType */
-        $this->resolvedMetadata[$entityTypeEnum->value] = $this->metadataPolicyApplicator->for(
-            $this->resolvedMetadataPolicy[$entityTypeEnum->value],
+        $this->resolvedMetadata[$entityTypeId] = $this->metadataPolicyApplicator->for(
+            $this->resolvedMetadataPolicy[$entityTypeId],
             $leafMetadataEntityType,
         );
     }
