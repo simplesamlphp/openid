@@ -307,7 +307,7 @@ enum MetadataPolicyOperatorsEnum: string
 
         // Order of operators is important, per specification. Method cases() will return as cases are defined.
         // Common checks - operator value types and operator combinations must be allowed.
-        foreach (MetadataPolicyOperatorsEnum::cases() as $metadataPolicyOperatorsEnum) {
+        foreach (self::cases() as $metadataPolicyOperatorsEnum) {
             if (!in_array($metadataPolicyOperatorsEnum->value, $parameterOperatorKeys, true)) {
                 continue;
             }
@@ -348,7 +348,7 @@ enum MetadataPolicyOperatorsEnum: string
         $parameterOperatorKeys = array_keys($parameterOperations);
 
         // Check specific policy resolving rules for each supported operator.
-        foreach (MetadataPolicyOperatorsEnum::cases() as $metadataPolicyOperatorEnum) {
+        foreach (self::cases() as $metadataPolicyOperatorEnum) {
             if (!in_array($metadataPolicyOperatorEnum->value, $parameterOperatorKeys, true)) {
                 continue;
             }
@@ -356,15 +356,15 @@ enum MetadataPolicyOperatorsEnum: string
             $operatorValue = $parameterOperations[$metadataPolicyOperatorEnum->value];
 
             // Start with the operator 'value'.
-            if ($metadataPolicyOperatorEnum === MetadataPolicyOperatorsEnum::Value) {
+            if ($metadataPolicyOperatorEnum === self::Value) {
                 // MAY be combined with 'add', in which case the values of 'add' MUST be a subset of the values
                 // of value.
                 if (
-                    in_array(MetadataPolicyOperatorsEnum::Add->value, $parameterOperatorKeys, true)
+                    in_array(self::Add->value, $parameterOperatorKeys, true)
                 ) {
                     /** @var array<mixed> $subset We ensured this is an array. */
-                    $subset = $parameterOperations[MetadataPolicyOperatorsEnum::Add->value];
-                    if (!MetadataPolicyOperatorsEnum::Value->isValueSupersetOf($operatorValue, $subset)) {
+                    $subset = $parameterOperations[self::Add->value];
+                    if (!self::Value->isValueSupersetOf($operatorValue, $subset)) {
                         throw new MetadataPolicyException(
                             sprintf(
                                 'Operator %s, value %s is not superset of %s.',
@@ -378,7 +378,7 @@ enum MetadataPolicyOperatorsEnum: string
 
                 // MAY be combined with default if the value of 'value' is not null.
                 if (
-                    in_array(MetadataPolicyOperatorsEnum::Default->value, $parameterOperatorKeys, true) &&
+                    in_array(self::Default->value, $parameterOperatorKeys, true) &&
                     is_null($operatorValue)
                 ) {
                     throw new MetadataPolicyException(
@@ -391,10 +391,10 @@ enum MetadataPolicyOperatorsEnum: string
 
                 // MAY be combined with one_of, in which case the value of value MUST be among the one_of values.
                 if (
-                    in_array(MetadataPolicyOperatorsEnum::OneOf->value, $parameterOperatorKeys, true)
+                    in_array(self::OneOf->value, $parameterOperatorKeys, true)
                 ) {
                     /** @var array<mixed> $oneOf We ensured this is an array. */
-                    $oneOf = $parameterOperations[MetadataPolicyOperatorsEnum::OneOf->value];
+                    $oneOf = $parameterOperations[self::OneOf->value];
                     if (!JsonValue::isIn($operatorValue, $oneOf)) {
                         throw new MetadataPolicyException(
                             sprintf(
@@ -410,11 +410,11 @@ enum MetadataPolicyOperatorsEnum: string
                 // MAY be combined with subset_of, in which case the values of value MUST be a subset of the values of
                 // subset_of.
                 if (
-                    in_array(MetadataPolicyOperatorsEnum::SubsetOf->value, $parameterOperatorKeys, true)
+                    in_array(self::SubsetOf->value, $parameterOperatorKeys, true)
                 ) {
                     /** @var array<mixed> $superset We ensured this is an array. */
-                    $superset = $parameterOperations[MetadataPolicyOperatorsEnum::SubsetOf->value];
-                    if (!MetadataPolicyOperatorsEnum::Value->isValueSubsetOf($operatorValue, $superset)) {
+                    $superset = $parameterOperations[self::SubsetOf->value];
+                    if (!self::Value->isValueSubsetOf($operatorValue, $superset)) {
                         throw new MetadataPolicyException(
                             sprintf(
                                 'Operator %s, value %s is not subset of %s.',
@@ -429,11 +429,11 @@ enum MetadataPolicyOperatorsEnum: string
                 // MAY be combined with superset_of, in which case the values of value MUST be a superset of the values
                 // of superset_of.
                 if (
-                    in_array(MetadataPolicyOperatorsEnum::SupersetOf->value, $parameterOperatorKeys, true)
+                    in_array(self::SupersetOf->value, $parameterOperatorKeys, true)
                 ) {
                     /** @var array<mixed> $subset We ensured this is an array. */
-                    $subset = $parameterOperations[MetadataPolicyOperatorsEnum::SupersetOf->value];
-                    if (!MetadataPolicyOperatorsEnum::Value->isValueSupersetOf($operatorValue, $subset)) {
+                    $subset = $parameterOperations[self::SupersetOf->value];
+                    if (!self::Value->isValueSupersetOf($operatorValue, $subset)) {
                         throw new MetadataPolicyException(
                             sprintf(
                                 'Operator %s, value %s is not superset of %s.',
@@ -447,9 +447,9 @@ enum MetadataPolicyOperatorsEnum: string
 
                 // MAY be combined with essential, except when value is null and essential is true.
                 if (
-                    in_array(MetadataPolicyOperatorsEnum::Essential->value, $parameterOperatorKeys, true)
+                    in_array(self::Essential->value, $parameterOperatorKeys, true)
                 ) {
-                    $essential = $parameterOperations[MetadataPolicyOperatorsEnum::Essential->value];
+                    $essential = $parameterOperations[self::Essential->value];
                     if ($operatorValue === null && $essential === true) {
                         throw new MetadataPolicyException(
                             sprintf(
@@ -460,20 +460,20 @@ enum MetadataPolicyOperatorsEnum: string
                         );
                     }
                 }
-            } elseif ($metadataPolicyOperatorEnum === MetadataPolicyOperatorsEnum::Add) {
+            } elseif ($metadataPolicyOperatorEnum === self::Add) {
                 // MAY be combined with value, in which case the values of 'add' MUST be a subset of the values of
                 // 'value'. We handle this in value case.
 
                 // MAY be combined with subset_of, in which case the values of 'add' MUST be a subset of the values of
                 // subset_of.
                 if (
-                    in_array(MetadataPolicyOperatorsEnum::SubsetOf->value, $parameterOperatorKeys, true)
+                    in_array(self::SubsetOf->value, $parameterOperatorKeys, true)
                 ) {
                     /** @var array<mixed> $superset We ensured this is an array. */
                     $superset = $parameterOperations[
-                    MetadataPolicyOperatorsEnum::SubsetOf->value
+                    self::SubsetOf->value
                     ];
-                    if (!MetadataPolicyOperatorsEnum::Add->isValueSubsetOf($operatorValue, $superset)) {
+                    if (!self::Add->isValueSubsetOf($operatorValue, $superset)) {
                         throw new MetadataPolicyException(
                             sprintf(
                                 'Operator %s, value %s is not subset of %s.',
@@ -491,7 +491,7 @@ enum MetadataPolicyOperatorsEnum: string
                 // Operator one_of
                 // MAY be combined with value, in which case the value of value MUST be among the one_of values. ->
                 // handled in value case.
-            } elseif ($metadataPolicyOperatorEnum === MetadataPolicyOperatorsEnum::SubsetOf) {
+            } elseif ($metadataPolicyOperatorEnum === self::SubsetOf) {
                 // MAY be combined with value, in which case the values of value MUST be a subset of the values of
                 // subset_of. -> handled in value case.
 
@@ -502,16 +502,16 @@ enum MetadataPolicyOperatorsEnum: string
                 // values of superset_of.
                 if (
                     in_array(
-                        MetadataPolicyOperatorsEnum::SupersetOf->value,
+                        self::SupersetOf->value,
                         $parameterOperatorKeys,
                         true,
                     )
                 ) {
                     /** @var array<mixed> $subset We ensured this is an array. */
                     $subset = $parameterOperations[
-                    MetadataPolicyOperatorsEnum::SupersetOf->value
+                    self::SupersetOf->value
                     ];
-                    if (!MetadataPolicyOperatorsEnum::SubsetOf->isValueSupersetOf($operatorValue, $subset)) {
+                    if (!self::SubsetOf->isValueSupersetOf($operatorValue, $subset)) {
                         throw new MetadataPolicyException(
                             sprintf(
                                 'Operator %s, value %s is not superset of %s.',

@@ -72,7 +72,7 @@ class TrustAnchorConfigBag
     }
 
 
-    public function getInCommonWith(TrustAnchorConfigBag $otherBag): TrustAnchorConfigBag
+    public function getInCommonWith(self $otherBag): self
     {
         return new self(...array_intersect_key($this->getAll(), $otherBag->getAll()));
     }

@@ -424,14 +424,14 @@ class Type
     ): string {
         try {
             $value = $this->enforceRegex($value, $pattern, $context);
-        } catch (InvalidValueException) {
+        } catch (InvalidValueException $invalidValueException) {
             $error = $this->prepareErrorMessage(
                 'URI regex match failed, aborting.',
                 $value,
                 $context,
             );
 
-            throw new InvalidValueException($error);
+            throw new InvalidValueException($error, $invalidValueException->getCode(), $invalidValueException);
         }
 
         return $value;

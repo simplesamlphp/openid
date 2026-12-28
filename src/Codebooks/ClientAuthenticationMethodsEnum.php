@@ -22,7 +22,7 @@ enum ClientAuthenticationMethodsEnum: string
 
     public function isNone(): bool
     {
-        return $this === ClientAuthenticationMethodsEnum::None;
+        return $this === self::None;
     }
 
 

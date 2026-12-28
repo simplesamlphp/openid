@@ -228,9 +228,8 @@ class VcSdJwt extends SdJwt implements VerifiableCredentialInterface
             return $this->validFrom;
         }
 
-        $validFrom = $this->getPayloadClaim(ClaimsEnum::ValidFrom->value);
-
-        $validFrom ??= $this->getPayloadClaim(ClaimsEnum::Issuance_Date->value);
+        $validFrom = $this->getPayloadClaim(ClaimsEnum::ValidFrom->value) ??
+        $this->getPayloadClaim(ClaimsEnum::Issuance_Date->value);
 
         if (is_null($validFrom)) {
             $nbf = $this->getNotBefore() ?? $this->getIssuedAt();
@@ -289,9 +288,8 @@ class VcSdJwt extends SdJwt implements VerifiableCredentialInterface
             return $this->validUntil;
         }
 
-        $validUntil = $this->getPayloadClaim(ClaimsEnum::ValidUntil->value);
-
-        $validUntil ??= $this->getPayloadClaim(ClaimsEnum::Expiration_Date->value);
+        $validUntil = $this->getPayloadClaim(ClaimsEnum::ValidUntil->value) ??
+        $this->getPayloadClaim(ClaimsEnum::Expiration_Date->value);
 
         if (is_null($validUntil)) {
             $exp = $this->getExpirationTime();

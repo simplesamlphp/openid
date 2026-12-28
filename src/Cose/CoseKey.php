@@ -111,7 +111,7 @@ class CoseKey
     /**
      * Whether the two are the same key, whatever each is restricted to.
      */
-    public function hasSameKeyMaterialAs(CoseKey $other): bool
+    public function hasSameKeyMaterialAs(self $other): bool
     {
         return $this->curve === $other->curve && $this->x === $other->x && $this->y === $other->y;
     }

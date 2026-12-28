@@ -81,7 +81,7 @@ class Certificate
     }
 
 
-    public function equals(Certificate $other): bool
+    public function equals(self $other): bool
     {
         return hash_equals($this->der, $other->der);
     }
@@ -233,7 +233,7 @@ class Certificate
      * check; a signature it can not check at all (an algorithm it does not know, a key of the wrong type) does not
      * verify.
      */
-    public function isSignedBy(Certificate $issuer): bool
+    public function isSignedBy(self $issuer): bool
     {
         // A signature OpenSSL can not check may come with a warning as well; it is reported as not verifying.
         set_error_handler(static fn(): bool => true);
@@ -258,7 +258,7 @@ class Certificate
      *
      * @throws \SimpleSAML\OpenID\Exceptions\X509Exception
      */
-    public function isIssuedBy(Certificate $issuer): bool
+    public function isIssuedBy(self $issuer): bool
     {
         try {
             $issuerName = $this->pkiCertificate->tbsCertificate()->issuer();
@@ -454,7 +454,7 @@ class Certificate
      *
      * @throws \SimpleSAML\OpenID\Exceptions\X509Exception
      */
-    public function hasSamePublicKeyAs(Certificate $other): bool
+    public function hasSamePublicKeyAs(self $other): bool
     {
         return hash_equals($this->getPublicKeySha256(), $other->getPublicKeySha256());
     }

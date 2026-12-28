@@ -45,7 +45,7 @@ final class RequestObjectBagTest extends TestCase
     {
         $bag = new RequestObjectBag();
         $this->expectException(RequestObjectException::class);
-        $this->expectExceptionMessage('Request object of type SimpleSAML\OpenID\Core\RequestObject not found');
+        $this->expectExceptionMessage('Request object of type ' . ConnectRequestObject::class . ' not found');
         $bag->getOrFail(ConnectRequestObject::class);
     }
 

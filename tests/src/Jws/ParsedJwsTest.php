@@ -683,8 +683,8 @@ final class ParsedJwsTest extends TestCase
 
         $sut = $this->sutAt($now, json_encode([$claimKey => $value], JSON_THROW_ON_ERROR), $leewaySeconds);
 
-        $this->assertSame($value, $sut->$numericDateGetter());
-        $this->assertSame((int)$value, $sut->$getter());
+        $this->assertSame($value, $sut->{$numericDateGetter}());
+        $this->assertSame((int)$value, $sut->{$getter}());
     }
 
 
@@ -895,7 +895,7 @@ final class ParsedJwsTest extends TestCase
         $this->expectException(InvalidValueException::class);
         $this->expectExceptionMessage('Context: ' . $claimKey);
 
-        $sut->$getter();
+        $sut->{$getter}();
     }
 
 

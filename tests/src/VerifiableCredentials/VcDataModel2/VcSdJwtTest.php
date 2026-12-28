@@ -769,7 +769,7 @@ final class VcSdJwtTest extends TestCase
 
         $sut = $this->sut();
         $this->expectException(VcDataModelException::class);
-        $sut->$method();
+        $sut->{$method}();
     }
 
 

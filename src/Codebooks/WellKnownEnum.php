@@ -17,7 +17,7 @@ enum WellKnownEnum: string
 
     public function path(): string
     {
-        if ($this === WellKnownEnum::Prefix) {
+        if ($this === self::Prefix) {
             return $this->value;
         }
 

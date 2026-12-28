@@ -62,6 +62,6 @@ enum SignatureAlgorithmEnum: string
 
     public function isNone(): bool
     {
-        return $this === SignatureAlgorithmEnum::none;
+        return $this === self::none;
     }
 }
