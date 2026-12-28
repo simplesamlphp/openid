@@ -18,6 +18,7 @@ use SimpleSAML\OpenID\Exceptions\EntityStatementException;
 use SimpleSAML\OpenID\Exceptions\InvalidValueException;
 use SimpleSAML\OpenID\Exceptions\JwsException;
 use SimpleSAML\OpenID\Exceptions\JwsParseException;
+use SimpleSAML\OpenID\Exceptions\OpenIdException;
 use SimpleSAML\OpenID\Factories\ClaimFactory;
 use SimpleSAML\OpenID\Helpers;
 use SimpleSAML\OpenID\Jwks\Factories\JwksDecoratorFactory;
@@ -785,7 +786,6 @@ final class ParsedJwsTest extends TestCase
             'getIdentifier' => [false, 'id'],
             'getKeyId' => [true, 'kid'],
             'getType' => [true, 'typ'],
-            'getAlgorithm' => [true, 'alg'],
         ];
         $values = ['an integer' => 42, 'a float' => 4.2, 'true' => true, 'a list' => ['RS256']];
 
@@ -794,6 +794,63 @@ final class ParsedJwsTest extends TestCase
                 yield sprintf('%s, %s', $getter, $label) => [$getter, $inHeader, $claimKey, $value];
             }
         }
+    }
+
+
+    /**
+     * RFC 7515 section 4.1.1 has "alg" be a string. The rest of the token can be read whatever is there: it does not
+     * verify here, but may be for somebody else to verify.
+     */
+    #[DataProvider('algorithmWhichIsRefusedProvider')]
+    public function testCanBeReadWithAnAlgorithmItDoesNotKnow(mixed $algorithm, string $message): void
+    {
+        $sut = $this->sutWithRealHelpers([...$this->sampleHeader, 'alg' => $algorithm], $this->validPayload);
+
+        $this->assertSame($algorithm, $sut->getHeaderClaim('alg'));
+
+        $this->expectException(OpenIdException::class);
+        $this->expectExceptionMessage($message);
+
+        $sut->getAlgorithm();
+    }
+
+
+    /**
+     * @return \Iterator<string, array{mixed, string}>
+     */
+    public static function algorithmWhichIsRefusedProvider(): \Iterator
+    {
+        yield 'an integer' => [42, 'Context: alg'];
+        yield 'a float' => [4.2, 'Context: alg'];
+        yield 'true' => [true, 'Context: alg'];
+        yield 'a list' => [['RS256'], 'Context: alg'];
+        yield 'one which is not known' => ['XS256', 'Invalid Algorithm header claim.'];
+        yield 'in another case' => ['rs256', 'Invalid Algorithm header claim.'];
+        yield 'none' => ['none', 'Invalid Algorithm header claim (none).'];
+    }
+
+
+    public function testKeepsTheHeadersOfSeveralSignaturesApart(): void
+    {
+        $signatures = [];
+
+        foreach (['first', 'second'] as $kid) {
+            $signature = $this->createStub(Signature::class);
+            $signature->method('getProtectedHeader')->willReturn(['alg' => 'RS256', 'kid' => $kid]);
+            $signatures[] = $signature;
+        }
+
+        $jws = $this->createStub(JWS::class);
+        $jws->method('getSignature')->willReturnCallback(static fn(int $id): Signature => $signatures[$id]);
+
+        $jwsDecorator = $this->createStub(JwsDecorator::class);
+        $jwsDecorator->method('jws')->willReturn($jws);
+
+        $sut = $this->sut(jwsDecorator: $jwsDecorator, helpers: new Helpers());
+
+        $this->assertSame('first', $sut->getHeader()['kid']);
+        $this->assertSame('second', $sut->getHeader(1)['kid']);
+        $this->assertSame('first', $sut->getHeader(0)['kid']);
     }
 
 

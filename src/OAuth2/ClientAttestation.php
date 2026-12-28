@@ -218,8 +218,6 @@ class ClientAttestation extends ParsedJws
         $this->validateByCallbacks(
             $this->getType(...),
             $this->getAlgorithm(...),
-            $this->enforceNoCriticalHeaderParameters(...),
-            $this->enforceNoUnencodedPayloadOption(...),
             $this->getIssuer(...),
             $this->getSubject(...),
             $this->getExpirationTimeNumericDate(...),

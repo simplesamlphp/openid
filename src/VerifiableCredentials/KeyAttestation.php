@@ -367,8 +367,6 @@ class KeyAttestation extends ParsedJws
         $this->validateByCallbacks(
             $this->getType(...),
             $this->getAlgorithm(...),
-            $this->enforceNoCriticalHeaderParameters(...),
-            $this->enforceNoUnencodedPayloadOption(...),
             $this->getIssuedAtNumericDate(...),
             $this->getAttestedKeys(...),
             // The base class checks these two again after this method, but only once everything here has

@@ -28,6 +28,7 @@ use SimpleSAML\OpenID\Serializers\JwsSerializerManagerDecorator;
 #[UsesClass(ParsedJwsFactory::class)]
 #[UsesClass(ParsedJws::class)]
 #[UsesClass(SignedJwks::class)]
+#[UsesClass(SignatureAlgorithmEnum::class)]
 final class SignedJwksFactoryTest extends TestCase
 {
     protected MockObject $signatureMock;

@@ -372,8 +372,6 @@ class DpopProof extends ParsedJws
         $this->validateByCallbacks(
             $this->getType(...),
             $this->getAlgorithm(...),
-            $this->enforceNoCriticalHeaderParameters(...),
-            $this->enforceNoUnencodedPayloadOption(...),
             $this->getJsonWebKey(...),
             $this->getJwtId(...),
             $this->getHttpMethod(...),

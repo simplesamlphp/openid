@@ -271,8 +271,6 @@ class ClientAttestationPop extends ParsedJws
         $this->validateByCallbacks(
             $this->getType(...),
             $this->getAlgorithm(...),
-            $this->enforceNoCriticalHeaderParameters(...),
-            $this->enforceNoUnencodedPayloadOption(...),
             $this->getIssuer(...),
             $this->getAudience(...),
             $this->getJwtId(...),

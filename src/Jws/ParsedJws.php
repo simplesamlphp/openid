@@ -33,9 +33,11 @@ use Throwable;
 class ParsedJws
 {
     /**
-     * @var array<string,mixed>
+     * Protected headers, by the index of their signature.
+     *
+     * @var array<int,array<string,mixed>>
      */
-    protected ?array $header = null;
+    protected array $headers = [];
 
     /**
      * @var array<string,mixed>
@@ -54,8 +56,29 @@ class ParsedJws
         protected readonly Helpers $helpers,
         protected readonly ClaimFactory $claimFactory,
     ) {
+        // One of no particular type may be there to be read only, and for somebody else to verify.
+        if (static::class !== self::class) {
+            $this->validateHeader();
+        }
+
         $this->validate();
         $this->validateCommonTimestamps();
+    }
+
+
+    /**
+     * What holds for the header of every signature this library verifies, and so of every token type, without any of
+     * them having to ask for it. The algorithm is not asked for: a token with one the verifier does not know, or
+     * without any, does not verify in any case.
+     *
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     */
+    protected function validateHeader(int $signatureId = 0): void
+    {
+        $this->validateByCallbacks(
+            fn() => $this->enforceNoCriticalHeaderParameters($signatureId),
+            fn() => $this->enforceNoUnencodedPayloadOption($signatureId),
+        );
     }
 
 
@@ -121,8 +144,7 @@ class ParsedJws
 
 
     /**
-     * Rejects a token whose protected header marks any parameter as critical. For a subclass to call from its
-     * validate() when its token type defines no JWS extensions.
+     * Rejects a token whose header marks any parameter as critical.
      *
      * RFC 7515 section 4.1.11: "If any of the listed extension Header Parameters are not understood and supported
      * by the recipient, then the JWS is invalid." and "This Header Parameter MUST be understood and processed by
@@ -131,32 +153,31 @@ class ParsedJws
      * would be skipping semantics the producer said were mandatory.
      *
      * Presence is what is checked, not the value: the section forbids the empty list, and a "crit" present with
-     * any other malformed value is a declaration that can not be honoured either.
+     * any other malformed value is a declaration that can not be honoured either. So does one in the unprotected
+     * header, where the section does not allow it: "When used, this Header Parameter MUST be integrity protected".
      *
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      */
-    protected function enforceNoCriticalHeaderParameters(): void
+    protected function enforceNoCriticalHeaderParameters(int $signatureId = 0): void
     {
         $claimKey = ClaimsEnum::Crit->value;
+        $header = $this->getHeader($signatureId) + $this->getUnprotectedHeader($signatureId);
 
-        if (!$this->hasHeaderClaim($claimKey)) {
+        if (!array_key_exists($claimKey, $header)) {
             return;
         }
-
-        $crit = $this->getHeaderClaim($claimKey);
 
         throw new JwsException(
             sprintf(
                 'Token marks header parameters as critical, and none are supported: %s.',
-                ValueFormatter::format($crit),
+                ValueFormatter::format($header[$claimKey]),
             ),
         );
     }
 
 
     /**
-     * Rejects a token whose protected header carries the RFC 7797 "b64" parameter. For a subclass to call from
-     * its validate() when its token type is a JWT.
+     * Rejects a token whose header carries the RFC 7797 "b64" parameter. Every token type here is a JWT.
      *
      * RFC 7797 section 7: "For interoperability reasons, JSON Web Tokens [JWT] MUST NOT use "b64" with a "false"
      * value." and section 6: "The "crit" Header Parameter MUST be included with "b64" in its set of values when
@@ -164,15 +185,17 @@ class ParsedJws
      * of it being misinterpreted)." A "b64" that comes with "crit" falls to enforceNoCriticalHeaderParameters();
      * one that comes without it is a header the producer was not allowed to write, and the underlying verifier
      * would honour it all the same, accepting a raw, unencoded payload under a valid signature. So it is refused
-     * whatever its value: section 7 also has a producer omit it when it would be "true".
+     * whatever its value: section 7 also has a producer omit it when it would be "true". And whichever header it is
+     * in, though section 3 allows it in the protected one only.
      *
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      */
-    protected function enforceNoUnencodedPayloadOption(): void
+    protected function enforceNoUnencodedPayloadOption(int $signatureId = 0): void
     {
         $claimKey = ClaimsEnum::B64->value;
+        $header = $this->getHeader($signatureId) + $this->getUnprotectedHeader($signatureId);
 
-        if (!$this->hasHeaderClaim($claimKey)) {
+        if (!array_key_exists($claimKey, $header)) {
             return;
         }
 
@@ -180,7 +203,7 @@ class ParsedJws
             sprintf(
                 'Token carries the %s header parameter, which a JWT may not use: %s.',
                 $claimKey,
-                ValueFormatter::format($this->getHeaderClaim($claimKey)),
+                ValueFormatter::format($header[$claimKey]),
             ),
         );
     }
@@ -228,9 +251,28 @@ class ParsedJws
     public function getHeader(int $signatureId = 0): array
     {
         try {
-            return $this->header ??= $this->jwsDecorator->jws()->getSignature($signatureId)->getProtectedHeader();
+            return $this->headers[$signatureId] ??= $this->jwsDecorator
+                ->jws()
+                ->getSignature($signatureId)
+                ->getProtectedHeader();
         } catch (Throwable $throwable) {
             throw new JwsException('Unable to get protected header.', (int)$throwable->getCode(), $throwable);
+        }
+    }
+
+
+    /**
+     * The header no signature covers, which only a token in one of the JSON serializations can have.
+     *
+     * @return array<string,mixed>
+     * @throws \SimpleSAML\OpenID\Exceptions\JwsException
+     */
+    protected function getUnprotectedHeader(int $signatureId = 0): array
+    {
+        try {
+            return $this->jwsDecorator->jws()->getSignature($signatureId)->getHeader();
+        } catch (Throwable $throwable) {
+            throw new JwsException('Unable to get unprotected header.', (int)$throwable->getCode(), $throwable);
         }
     }
 
@@ -330,11 +372,21 @@ class ParsedJws
      * library's exception as the previous one. A key set which can not be read is the caller's, and throws as
      * the JOSE library has it.
      *
+     * A token in a JSON serialization can have several signatures, each with a header of its own. What a token of a
+     * particular type says in its header, its type included, is read from the first one, so only that one can verify
+     * it. Of a ParsedJws itself any can, and getHeader() has the header of each.
+     *
      * @throws \SimpleSAML\OpenID\Exceptions\JwsException
      * @phpstan-ignore missingType.iterableValue (JWKS array is validated later)
      */
     public function verifyWithKeySet(array $jwks, int $signatureIndex = 0): void
     {
+        if ($signatureIndex !== 0 && static::class !== self::class) {
+            throw new JwsException('Only the first signature can verify this token, since its header is read there.');
+        }
+
+        $this->validateHeader($signatureIndex);
+
         $jwksDecorator = $this->jwksDecoratorFactory->fromKeySetData($jwks);
 
         try {

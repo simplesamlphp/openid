@@ -387,8 +387,6 @@ class JwtAccessToken extends ParsedJws
             $this->getType(...),
             $this->getAlgorithm(...),
             $this->getKeyId(...),
-            $this->enforceNoCriticalHeaderParameters(...),
-            $this->enforceNoUnencodedPayloadOption(...),
             function (): void {
                 $this->enforceNoNullOptionalClaims(
                     [

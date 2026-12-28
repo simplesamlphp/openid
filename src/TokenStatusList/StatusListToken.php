@@ -261,8 +261,6 @@ class StatusListToken extends ParsedJws
         $this->validateByCallbacks(
             $this->getAlgorithm(...),
             $this->getType(...),
-            $this->enforceNoCriticalHeaderParameters(...),
-            $this->enforceNoUnencodedPayloadOption(...),
             $this->getSubject(...),
             $this->getIssuedAt(...),
             $this->getExpirationTime(...),

@@ -68,6 +68,30 @@ While processes with this release and with an earlier one share a cache, neither
 what the other keeps there: an identifier one of them has seen is new to the other. Where
 that matters, don't let both serve requests at the same time.
 
+### Headers of all tokens are checked
+
+Every token class (what extends `Jws\ParsedJws`) now refuses, when it is built, a token
+whose header
+
+- marks any parameter as critical (`crit`), since the library implements no JWS
+  extension, and RFC 7515 section 4.1.11 has such a token be invalid;
+- has the parameter `b64` (RFC 7797), which a JWT may not use.
+
+Until now only some of the classes did. A `Jws\ParsedJws` itself, a token of no particular
+type, can still be read with either of them, but it no longer verifies.
+
+`verifyWithKeySet()` of a token class takes the first signature only: any other
+`$signatureIndex` ends in a `JwsException`. The type, the algorithm and the rest of the
+header are read from the first one. Only a token in a JSON serialization can have more.
+
+If you extend `ParsedJws`:
+
+- The property `$header` is now `$headers`, which has the protected headers by the index
+  of their signature. `getHeader()` no longer returns the header it was first asked for
+  whatever the index.
+- `enforceNoCriticalHeaderParameters()` and `enforceNoUnencodedPayloadOption()` are called
+  for you. They take the index of a signature.
+
 ## 0.16.0
 
 ### Disclosures a verifier would refuse
